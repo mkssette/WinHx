@@ -1,0 +1,10 @@
+{
+  "name": "winhx",
+  "url": "",
+  "license": "MIT",
+  "tags": ["windows", "winui", "xaml", "desktop"],
+  "description": "Native Windows WinUI (XAML Islands) + Win32 bindings for Haxe hxcpp.",
+  "version": "1.0.0",
+  "classPath": "src",
+  "contributors": ["WinHx"]
+}

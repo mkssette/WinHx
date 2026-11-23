@@ -1,0 +1,104 @@
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef void (*WinHxEventCallback)(int controlId, int eventType, const char* payload);
+
+enum WinHxEventType {
+  WINHX_EVT_CLICK = 1,
+  WINHX_EVT_TOGGLE = 2,
+  WINHX_EVT_TEXT_CHANGED = 3,
+  WINHX_EVT_COMBO_CHANGED = 4,
+  WINHX_EVT_NAV_CHANGED = 5,
+  WINHX_EVT_DROP_FILE = 6,
+  WINHX_EVT_SLIDER_CHANGED = 7,
+  WINHX_EVT_CHECKBOX = 8
+};
+
+void winhx_init(WinHxEventCallback cb);
+int  winhx_get_windows_build();
+unsigned int winhx_get_accent_color(int shade);
+int  winhx_is_system_dark();
+int  winhx_create_window(const char* titleUtf8, int width, int height, int darkMica);
+void winhx_set_window_backdrop(int mode);
+void winhx_set_root(int controlId);
+void winhx_show_window(int windowId);
+int  winhx_pump_events();
+void winhx_run_loop();
+void winhx_load_font(const char* fontPathUtf8);
+
+int  winhx_load_xaml(const char* xamlUtf8);
+int  winhx_find_name(int rootId, const char* nameUtf8);
+
+int  winhx_create_nav_view();
+int  winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8);
+void winhx_nav_add_item(int navId, int itemId);
+void winhx_nav_set_content(int navId, int contentId);
+void winhx_nav_select_tag(int navId, const char* tagUtf8);
+void winhx_nav_set_pane_width(int navId, double width);
+
+int  winhx_create_grid();
+int  winhx_create_stack(int vertical, double spacing);
+int  winhx_create_border();
+int  winhx_create_scroll_viewer();
+int  winhx_create_text_block(const char* textUtf8);
+int  winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int multiline, int readOnly);
+int  winhx_create_button(const char* textUtf8, int accent);
+int  winhx_create_toggle(const char* labelUtf8, int checked);
+int  winhx_create_checkbox(const char* labelUtf8, int checked);
+int  winhx_create_combo();
+int  winhx_create_progress_bar();
+int  winhx_create_slider(double minVal, double maxVal, double val, double step);
+int  winhx_create_canvas(double width, double height, unsigned int bgArgb);
+int  winhx_create_rect(double x, double y, double w, double h, unsigned int fillArgb);
+
+void winhx_panel_add(int panelId, int childId);
+void winhx_panel_clear(int panelId);
+void winhx_border_set_child(int borderId, int childId);
+void winhx_scroll_set_content(int scrollId, int childId);
+void winhx_grid_add_col(int gridId, double px, int star);
+void winhx_grid_add_row(int gridId, double px, int star);
+void winhx_grid_set_cell(int childId, int row, int col, int rowSpan, int colSpan);
+
+void winhx_set_text(int id, const char* textUtf8);
+const char* winhx_get_text(int id);
+void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold);
+void winhx_set_foreground(int id, unsigned int argb);
+void winhx_set_background(int id, unsigned int argb);
+void winhx_set_button_color(int id, unsigned int bgArgb, int hasFg, unsigned int fgArgb);
+void winhx_set_acrylic(int id, unsigned int tintArgb, double tintOpacity, int hostBackdrop);
+void winhx_set_opacity(int id, double alpha01);
+void winhx_set_border_style(int id, unsigned int borderArgb, double thickness, double cornerRadius);
+void winhx_set_padding(int id, double l, double t, double r, double b);
+void winhx_set_margin(int id, double l, double t, double r, double b);
+void winhx_set_size(int id, double w, double h);
+void winhx_set_alignment(int id, int hAlign, int vAlign);
+void winhx_set_visible(int id, int visible);
+void winhx_set_enabled(int id, int enabled);
+void winhx_set_toggle(int id, int checked);
+int  winhx_get_toggle(int id);
+void winhx_set_checkbox(int id, int checked);
+int  winhx_get_checkbox(int id);
+void winhx_combo_clear(int id);
+void winhx_combo_add(int id, const char* itemUtf8);
+void winhx_combo_select(int id, int index);
+int  winhx_combo_selected(int id);
+void winhx_set_progress(int id, double value01);
+void winhx_set_slider(int id, double value);
+double winhx_get_slider(int id);
+
+const char* winhx_open_file(const char* titleUtf8, const char* filterNameUtf8, const char* filterPatternUtf8, const char* initialDirUtf8);
+const char* winhx_open_folder(const char* titleUtf8, const char* initialDirUtf8);
+const char* winhx_save_file(const char* titleUtf8, const char* filterNameUtf8, const char* filterPatternUtf8, const char* initialDirUtf8);
+void winhx_alert(const char* titleUtf8, const char* msgUtf8);
+void winhx_clipboard_set(const char* textUtf8);
+
+int  winhx_png_load(const char* pathUtf8, int* outW, int* outH, unsigned char** outRgba);
+void winhx_png_free(unsigned char* ptr);
+int  winhx_png_save(const char* pathUtf8, int width, int height, const unsigned char* rgba);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,30 @@
+<xml>
+  <files id="haxe">
+    <compilerflag value="-I${haxelib:winhx}/native/include" />
+  </files>
+
+  <files id="winhx_native">
+    <compilerflag value="-I${haxelib:winhx}/native/include" />
+    <compilerflag value="/std:c++17" if="windows" />
+    <compilerflag value="/EHsc" if="windows" />
+    <compilerflag value="/bigobj" if="windows" />
+    <compilerflag value="-IC:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/cppwinrt" if="windows" />
+    <file name="${haxelib:winhx}/native/src/winhx_core.cpp" />
+    <file name="${haxelib:winhx}/native/src/winhx_theme.cpp" />
+    <file name="${haxelib:winhx}/native/src/winhx_controls.cpp" />
+    <file name="${haxelib:winhx}/native/src/winhx_system.cpp" />
+  </files>
+
+  <target id="haxe">
+    <files id="winhx_native" />
+    <lib name="windowsapp.lib" if="windows" />
+    <lib name="dwmapi.lib" if="windows" />
+    <lib name="gdiplus.lib" if="windows" />
+    <lib name="ole32.lib" if="windows" />
+    <lib name="shell32.lib" if="windows" />
+    <lib name="user32.lib" if="windows" />
+    <lib name="gdi32.lib" if="windows" />
+    <flag value="/MANIFEST:EMBED" if="windows" />
+    <flag value="/MANIFESTINPUT:${haxelib:winhx}/native/winhx.manifest" if="windows" />
+  </target>
+</xml>

@@ -1,0 +1,29 @@
+# Haxe / HXCPP build outputs
+export/
+demo/export/
+bin/
+build/
+.haxelib/
+demo/.haxelib/
+
+# Compiled binaries and MSVC artifacts
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.obj
+*.pch
+*.idb
+*.ilk
+*.log
+*.tlog
+
+# IDE / OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
