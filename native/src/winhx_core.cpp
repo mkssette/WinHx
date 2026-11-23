@@ -268,6 +268,8 @@ void winhx_run_loop() {
   }
 }
 
+namespace winhx::internal {
+
 static bool hasFontFileExt(std::wstring const& s) {
   if (s.size() < 4) return false;
   std::wstring ext = s.substr(s.size() - 4);
@@ -338,6 +340,8 @@ std::string resolveFontFamily(const char* fontSpecUtf8) {
 
   return key;
 }
+
+} // namespace winhx::internal
 
 const char* winhx_load_font(const char* fontPathUtf8) {
   g_tempStr = resolveFontFamily(fontPathUtf8);

@@ -131,7 +131,7 @@ void applyWindowBackdrop(HWND hwnd, int mode) {
 
 static std::wstring loadEmbeddedXaml(int resId) {
   HMODULE hMod = GetModuleHandleW(nullptr);
-  HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), RT_RCDATA);
+  HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW(10));
   if (!hRes) return L"";
   HGLOBAL hData = LoadResource(hMod, hRes);
   if (!hData) return L"";
@@ -373,9 +373,24 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
 
   if (auto sbStyle = getWin11ScrollBarStyle()) {
     try {
-      res.Insert(box_value(xaml_typename<Primitives::ScrollBar>()), sbStyle);
+      res.Insert(box_value(winrt::xaml_typename<Primitives::ScrollBar>()), sbStyle);
     } catch (...) {}
   }
+}
+
+void applyDefaultFont(IInspectable const& obj) {
+  if (!obj || (g_defaultFontFamily.empty() && g_defaultFontSize <= 0)) return;
+  try {
+    if (auto tb = obj.try_as<TextBlock>()) {
+      if (!g_defaultFontFamily.empty()) tb.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
+      if (g_defaultFontSize > 0) tb.FontSize(g_defaultFontSize);
+      return;
+    }
+    if (auto ctrl = obj.try_as<Control>()) {
+      if (!g_defaultFontFamily.empty()) ctrl.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
+      if (g_defaultFontSize > 0) ctrl.FontSize(g_defaultFontSize);
+    }
+  } catch (...) {}
 }
 
 void applyWin11ThemeResources(FrameworkElement const& fe) {
@@ -437,21 +452,6 @@ void winhx_set_window_backdrop(int mode) {
       winhx_set_acrylic(g_navHandle, 0xFF18181E, 0.84, 1);
     }
   }
-}
-
-void applyDefaultFont(IInspectable const& obj) {
-  if (!obj || (g_defaultFontFamily.empty() && g_defaultFontSize <= 0)) return;
-  try {
-    if (auto tb = obj.try_as<TextBlock>()) {
-      if (!g_defaultFontFamily.empty()) tb.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
-      if (g_defaultFontSize > 0) tb.FontSize(g_defaultFontSize);
-      return;
-    }
-    if (auto ctrl = obj.try_as<Control>()) {
-      if (!g_defaultFontFamily.empty()) ctrl.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
-      if (g_defaultFontSize > 0) ctrl.FontSize(g_defaultFontSize);
-    }
-  } catch (...) {}
 }
 
 void winhx_set_default_font(const char* fontFamilyOrPathUtf8, double size) {
