@@ -303,15 +303,16 @@ static std::wstring getExeDirForward() {
 
 static std::wstring buildXamlFontFamilySpec(std::wstring const& absPath, std::wstring const& famPart) {
   AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
+  std::wstring fileUri = L"file:///" + absPath + L"#" + famPart;
   std::wstring exeDir = getExeDirForward();
   if (!exeDir.empty() && absPath.size() > exeDir.size() + 1) {
     std::wstring prefix = exeDir + L"/";
     if (_wcsnicmp(absPath.c_str(), prefix.c_str(), prefix.size()) == 0) {
       std::wstring rel = absPath.substr(prefix.size());
-      return L"ms-appx:///" + rel + L"#" + famPart + L", " + rel + L"#" + famPart + L", " + famPart;
+      return L"ms-appx:///" + rel + L"#" + famPart + L", " + rel + L"#" + famPart + L", " + fileUri + L", " + famPart;
     }
   }
-  return famPart;
+  return fileUri + L", " + famPart;
 }
 
 std::string resolveFontFamily(const char* fontSpecUtf8) {

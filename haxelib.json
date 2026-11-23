@@ -6,5 +6,5 @@
   "description": "Native Windows WinUI (XAML Islands) + Win32 bindings for Haxe hxcpp.",
   "version": "1.0.0",
   "classPath": "src",
-  "contributors": ["WinHx"]
+  "contributors": ["Mikassette"]
 }
