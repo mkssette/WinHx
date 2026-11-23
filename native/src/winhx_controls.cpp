@@ -118,7 +118,11 @@ int winhx_create_text_block(const char* textUtf8) {
 int winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int multiline, int readOnly) {
   TextBox tb;
   tb.RequestedTheme(ElementTheme::Dark);
+  tb.Background(makeBrush(0x10FFFFFF));
+  tb.BorderBrush(makeBrush(0x24FFFFFF));
   tb.Foreground(makeBrush(0xFFFFFFFF));
+  tb.BorderThickness(Thickness{ 1, 1, 1, 1 });
+  tb.Padding(Thickness{ 10, 6, 10, 6 });
   tb.Text(toHstr(textUtf8));
   tb.PlaceholderText(toHstr(placeholderUtf8));
   safeCornerRadius(tb, 4);
@@ -126,6 +130,7 @@ int winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int
   tb.IsReadOnly(readOnly != 0);
   tb.TextWrapping(multiline ? TextWrapping::Wrap : TextWrapping::NoWrap);
   if (multiline) ScrollViewer::SetVerticalScrollBarVisibility(tb, ScrollBarVisibility::Auto);
+  applyWin11TextBoxTemplate(tb);
   int id = storeObj(tb);
   tb.TextChanged([id](auto&&, auto&&) {
     if (auto box = getObj<TextBox>(id)) emitEvent(id, WINHX_EVT_TEXT_CHANGED, hstrToUtf8(box.Text()));

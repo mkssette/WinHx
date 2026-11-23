@@ -67,7 +67,7 @@ class Widget
     return this;
   }
 
-  public function setFont(family:String, size:Float, bold:Bool = false):Widget
+  public function setFont(family:String, size:Float = -1.0, bold:Bool = false):Widget
   {
     WinHxNative.setFont(handle, family, size, bold ? 1 : 0);
     return this;

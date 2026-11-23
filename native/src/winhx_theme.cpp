@@ -129,277 +129,60 @@ void applyWindowBackdrop(HWND hwnd, int mode) {
   }
 }
 
-void applyWin11SliderTemplate(Slider const& sl) {
-  if (!sl) return;
+static std::wstring loadEmbeddedXaml(int resId) {
+  HMODULE hMod = GetModuleHandleW(nullptr);
+  HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), RT_RCDATA);
+  if (!hRes) return L"";
+  HGLOBAL hData = LoadResource(hMod, hRes);
+  if (!hData) return L"";
+  DWORD size = SizeofResource(hMod, hRes);
+  const char* ptr = static_cast<const char*>(LockResource(hData));
+  if (!ptr || size == 0) return L"";
+  std::string utf8(ptr, ptr + size);
+  if (utf8.size() >= 3 && (unsigned char)utf8[0] == 0xEF && (unsigned char)utf8[1] == 0xBB && (unsigned char)utf8[2] == 0xBF) {
+    utf8.erase(0, 3);
+  }
+  return toWide(utf8.c_str());
+}
+
+static void applyControlTemplate(Control const& ctrl, int resId) {
+  if (!ctrl) return;
   try {
-    static constexpr wchar_t kSliderTemplate[] = LR"xaml(
-<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                 TargetType="Slider">
-  <Grid Margin="{TemplateBinding Padding}">
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="CommonStates">
-        <VisualState x:Name="Normal"/>
-        <VisualState x:Name="PointerOver">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalTrackRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackFillPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalDecreaseRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackValueFillPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderThumbBackgroundPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="Pressed">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalTrackRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackFillPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalDecreaseRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackValueFillPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderThumbBackgroundPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="Disabled">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalTrackRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackFillDisabled}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalDecreaseRect" Storyboard.TargetProperty="Fill">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderTrackValueFillDisabled}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource SliderThumbBackgroundDisabled}"/>
-            </ObjectAnimationUsingKeyFrames>
-          </Storyboard>
-        </VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
-    <Grid x:Name="SliderContainer" Background="Transparent">
-      <Grid x:Name="HorizontalTemplate" MinHeight="32">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <Rectangle x:Name="HorizontalTrackRect" Grid.Row="1" Grid.ColumnSpan="3" Height="4" RadiusX="2" RadiusY="2" Fill="{ThemeResource SliderTrackFill}"/>
-        <Rectangle x:Name="HorizontalDecreaseRect" Grid.Row="1" Grid.Column="0" Height="4" RadiusX="2" RadiusY="2" Fill="{ThemeResource SliderTrackValueFill}"/>
-        <Thumb x:Name="HorizontalThumb" Grid.RowSpan="3" Grid.Column="1" Width="20" Height="20" DataContext="{TemplateBinding Value}" Background="{ThemeResource SliderThumbBackground}">
-          <Thumb.Template>
-            <ControlTemplate TargetType="Thumb">
-              <Border Width="20" Height="20" CornerRadius="10" Background="#FF454545" BorderBrush="#28FFFFFF" BorderThickness="1">
-                <Ellipse Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{TemplateBinding Background}"/>
-              </Border>
-            </ControlTemplate>
-          </Thumb.Template>
-        </Thumb>
-      </Grid>
-      <Grid x:Name="VerticalTemplate" Visibility="Collapsed"/>
-    </Grid>
-  </Grid>
-</ControlTemplate>
-)xaml";
-    if (auto tmpl = XamlReader::Load(kSliderTemplate).try_as<ControlTemplate>()) {
-      sl.Template(tmpl);
+    std::wstring xaml = loadEmbeddedXaml(resId);
+    if (xaml.empty()) return;
+    if (auto tmpl = XamlReader::Load(hstring(xaml)).try_as<ControlTemplate>()) {
+      ctrl.Template(tmpl);
     }
   } catch (...) {}
+}
+
+void applyWin11SliderTemplate(Slider const& sl) {
+  applyControlTemplate(sl, 101);
 }
 
 void applyWin11ProgressTemplate(ProgressBar const& pb) {
-  if (!pb) return;
-  try {
-    static constexpr wchar_t kProgressTemplate[] = LR"xaml(
-<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                 TargetType="ProgressBar">
-  <Grid MinHeight="4">
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="CommonStates">
-        <VisualState x:Name="Determinate"/>
-        <VisualState x:Name="Updating"/>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
-    <Border x:Name="DeterminateRoot"
-            Background="{TemplateBinding Background}"
-            BorderBrush="{TemplateBinding BorderBrush}"
-            BorderThickness="{TemplateBinding BorderThickness}"
-            CornerRadius="2">
-      <Rectangle x:Name="ProgressBarIndicator"
-                 Fill="{TemplateBinding Foreground}"
-                 RadiusX="2"
-                 RadiusY="2"
-                 HorizontalAlignment="Left"/>
-    </Border>
-  </Grid>
-</ControlTemplate>
-)xaml";
-    if (auto tmpl = XamlReader::Load(kProgressTemplate).try_as<ControlTemplate>()) {
-      pb.Template(tmpl);
-    }
-  } catch (...) {}
+  applyControlTemplate(pb, 102);
 }
 
 void applyWin11CheckBoxTemplate(CheckBox const& cb) {
-  if (!cb) return;
+  applyControlTemplate(cb, 103);
+}
+
+static Style s_win11ScrollBarStyle{ nullptr };
+
+static Style getWin11ScrollBarStyle() {
+  if (s_win11ScrollBarStyle) return s_win11ScrollBarStyle;
   try {
-    std::wstring xaml = LR"xaml(
-<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                 TargetType="CheckBox">
-  <Grid x:Name="RootGrid" Background="Transparent" MinHeight="32">
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="CombinedStates">
-        <VisualState x:Name="UncheckedNormal">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillUnchecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeUnchecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="UncheckedPointerOver">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillUncheckedPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeUncheckedPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="UncheckedPressed">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillUncheckedPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeUncheckedPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="UncheckedDisabled">
-          <Storyboard>
-            <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0"/>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-)xaml";
-    xaml += LR"xaml(
-        <VisualState x:Name="CheckedNormal">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Foreground">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckGlyphForegroundChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="CheckedPointerOver">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillCheckedPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeCheckedPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Foreground">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckGlyphForegroundCheckedPointerOver}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-        <VisualState x:Name="CheckedPressed">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillCheckedPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeCheckedPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Foreground">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckGlyphForegroundCheckedPressed}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-)xaml";
-    xaml += LR"xaml(
-        <VisualState x:Name="CheckedDisabled">
-          <Storyboard>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="Background">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundFillChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="NormalBox" Storyboard.TargetProperty="BorderBrush">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckBackgroundStrokeChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Foreground">
-              <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource CheckBoxCheckGlyphForegroundChecked}"/>
-            </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="RootGrid" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0"/>
-            <DoubleAnimation Storyboard.TargetName="CheckGlyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0"/>
-          </Storyboard>
-        </VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="20"/>
-      <ColumnDefinition Width="*"/>
-    </Grid.ColumnDefinitions>
-    <Border x:Name="NormalBox"
-            Width="20"
-            Height="20"
-            CornerRadius="4"
-            BorderThickness="1"
-            VerticalAlignment="Center"
-            Background="{ThemeResource CheckBoxCheckBackgroundFillUnchecked}"
-            BorderBrush="{ThemeResource CheckBoxCheckBackgroundStrokeUnchecked}">
-      <FontIcon x:Name="CheckGlyph"
-                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                Glyph="&#xE73E;"
-                FontSize="12"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource CheckBoxCheckGlyphForegroundChecked}"
-                Opacity="0"/>
-    </Border>
-    <ContentPresenter x:Name="ContentPresenter"
-                      Grid.Column="1"
-                      Content="{TemplateBinding Content}"
-                      ContentTemplate="{TemplateBinding ContentTemplate}"
-                      ContentTransitions="{TemplateBinding ContentTransitions}"
-                      Foreground="{TemplateBinding Foreground}"
-                      Margin="8,0,0,0"
-                      HorizontalAlignment="Left"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"/>
-  </Grid>
-</ControlTemplate>
-)xaml";
-    if (auto tmpl = XamlReader::Load(hstring(xaml)).try_as<ControlTemplate>()) {
-      cb.Template(tmpl);
+    std::wstring xaml = loadEmbeddedXaml(105);
+    if (!xaml.empty()) {
+      s_win11ScrollBarStyle = XamlReader::Load(hstring(xaml)).try_as<Style>();
     }
   } catch (...) {}
+  return s_win11ScrollBarStyle;
+}
+
+void applyWin11TextBoxTemplate(TextBox const& tb) {
+  applyControlTemplate(tb, 104);
 }
 
 static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette const& pal) {
@@ -452,6 +235,11 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"TextControlBorderBrush", 0x24FFFFFF);
   setBrush(L"TextControlBorderBrushPointerOver", 0x38FFFFFF);
   setBrush(L"TextControlBorderBrushFocused", pal.light2);
+  setBrush(L"TextControlBorderBrushDisabled", 0x14FFFFFF);
+  setBrush(L"TextControlBottomLine", 0x72FFFFFF);
+  setBrush(L"TextControlButtonForeground", 0xCCFFFFFF);
+  setBrush(L"TextControlButtonForegroundPointerOver", 0xFFFFFFFF);
+  setBrush(L"TextControlButtonForegroundPressed", 0xAAFFFFFF);
 
   setBrush(L"ComboBoxForeground", 0xFFFFFFFF);
   setBrush(L"ComboBoxForegroundFocused", 0xFFFFFFFF);
@@ -572,6 +360,22 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"SliderTrackFillDisabled", 0x22FFFFFF);
   setBrush(L"ProgressBarForeground", pal.light2);
   setBrush(L"ProgressBarBackground", 0x38FFFFFF);
+
+  setBrush(L"ScrollBarTrackFill", 0x16FFFFFF);
+  setBrush(L"ScrollBarTrackFillPointerOver", 0x1EFFFFFF);
+  setBrush(L"ScrollBarThumbFill", 0x6EFFFFFF);
+  setBrush(L"ScrollBarThumbFillPointerOver", 0x9EFFFFFF);
+  setBrush(L"ScrollBarThumbFillPressed", 0xCCFFFFFF);
+  setBrush(L"ScrollBarButtonArrowForeground", 0x99FFFFFF);
+  setBrush(L"ScrollBarButtonArrowForegroundPointerOver", 0xFFFFFFFF);
+  setBrush(L"ScrollBarButtonArrowForegroundPressed", 0xCCFFFFFF);
+  setBrush(L"ScrollBarButtonArrowForegroundDisabled", 0x44FFFFFF);
+
+  if (auto sbStyle = getWin11ScrollBarStyle()) {
+    try {
+      res.Insert(box_value(xaml_typename<Primitives::ScrollBar>()), sbStyle);
+    } catch (...) {}
+  }
 }
 
 void applyWin11ThemeResources(FrameworkElement const& fe) {
@@ -635,17 +439,53 @@ void winhx_set_window_backdrop(int mode) {
   }
 }
 
+void applyDefaultFont(IInspectable const& obj) {
+  if (!obj || (g_defaultFontFamily.empty() && g_defaultFontSize <= 0)) return;
+  try {
+    if (auto tb = obj.try_as<TextBlock>()) {
+      if (!g_defaultFontFamily.empty()) tb.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
+      if (g_defaultFontSize > 0) tb.FontSize(g_defaultFontSize);
+      return;
+    }
+    if (auto ctrl = obj.try_as<Control>()) {
+      if (!g_defaultFontFamily.empty()) ctrl.FontFamily(FontFamily(toHstr(g_defaultFontFamily.c_str())));
+      if (g_defaultFontSize > 0) ctrl.FontSize(g_defaultFontSize);
+    }
+  } catch (...) {}
+}
+
+void winhx_set_default_font(const char* fontFamilyOrPathUtf8, double size) {
+  g_defaultFontFamily = resolveFontFamily(fontFamilyOrPathUtf8);
+  if (size > 0) g_defaultFontSize = size;
+
+  if (!g_defaultFontFamily.empty()) {
+    try {
+      FontFamily ff(toHstr(g_defaultFontFamily.c_str()));
+      if (g_rootElem) g_rootElem.Resources().Insert(box_value(L"ContentControlThemeFontFamily"), ff);
+      if (auto app = Application::Current()) app.Resources().Insert(box_value(L"ContentControlThemeFontFamily"), ff);
+    } catch (...) {}
+  }
+
+  for (auto const& kv : g_objects) {
+    if (g_customFontIds.find(kv.first) == g_customFontIds.end()) {
+      applyDefaultFont(kv.second);
+    }
+  }
+}
+
 void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold) {
-  FontFamily ff(toHstr(fontFamilyUtf8));
+  std::string resolved = resolveFontFamily(fontFamilyUtf8);
+  FontFamily ff(toHstr(resolved.c_str()));
   FontWeight fw = bold ? FontWeights::SemiBold() : FontWeights::Normal();
+  g_customFontIds.insert(id);
   if (auto tb = getObj<TextBlock>(id)) {
-    if (fontFamilyUtf8 && fontFamilyUtf8[0]) tb.FontFamily(ff);
+    if (!resolved.empty()) tb.FontFamily(ff);
     if (size > 0) tb.FontSize(size);
     tb.FontWeight(fw);
     return;
   }
   if (auto ctrl = getObj<Control>(id)) {
-    if (fontFamilyUtf8 && fontFamilyUtf8[0]) ctrl.FontFamily(ff);
+    if (!resolved.empty()) ctrl.FontFamily(ff);
     if (size > 0) ctrl.FontSize(size);
     ctrl.FontWeight(fw);
   }

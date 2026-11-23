@@ -102,9 +102,16 @@ class WinHx
     return WinHxNative.pumpEvents() != 0;
   }
 
-  public static function loadFont(path:String):Void
+  public static function loadFont(path:String, ?familyName:String):String
   {
-    WinHxNative.loadFont(path);
+    var spec:String = (familyName != null && familyName != "") ? '$path#$familyName' : path;
+    var res:ConstCharStar = WinHxNative.loadFont(spec);
+    return res != null ? (res : String) : spec;
+  }
+
+  public static function setDefaultFont(familyOrPath:String, size:Float = -1.0):Void
+  {
+    WinHxNative.setDefaultFont(familyOrPath, size);
   }
 
   public static function openFile(title:String = "Open File", filterName:String = "All Files", filterPattern:String = "*.*", ?initialDir:String):String

@@ -27,7 +27,8 @@ void winhx_set_root(int controlId);
 void winhx_show_window(int windowId);
 int  winhx_pump_events();
 void winhx_run_loop();
-void winhx_load_font(const char* fontPathUtf8);
+const char* winhx_load_font(const char* fontPathUtf8);
+void winhx_set_default_font(const char* fontFamilyOrPathUtf8, double size);
 
 int  winhx_load_xaml(const char* xamlUtf8);
 int  winhx_find_name(int rootId, const char* nameUtf8);

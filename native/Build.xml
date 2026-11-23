@@ -15,8 +15,13 @@
     <file name="${haxelib:winhx}/native/src/winhx_system.cpp" />
   </files>
 
+  <files id="winhx_rc">
+    <file name="${haxelib:winhx}/native/winhx.rc" />
+  </files>
+
   <target id="haxe">
     <files id="winhx_native" />
+    <files id="winhx_rc" />
     <lib name="windowsapp.lib" if="windows" />
     <lib name="dwmapi.lib" if="windows" />
     <lib name="gdiplus.lib" if="windows" />

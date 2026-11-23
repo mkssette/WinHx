@@ -30,6 +30,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "winhx_native.h"
@@ -56,6 +57,9 @@ extern FrameworkElement g_rootElem;
 extern int g_navHandle;
 extern std::vector<int> g_accentButtons;
 extern std::unordered_map<int, IInspectable> g_objects;
+extern std::unordered_set<int> g_customFontIds;
+extern std::string g_defaultFontFamily;
+extern double g_defaultFontSize;
 extern std::string g_tempStr;
 
 struct AccentPalette {
@@ -101,5 +105,8 @@ void applyWin11ThemeResources(FrameworkElement const& fe);
 void applyWin11SliderTemplate(Slider const& sl);
 void applyWin11ProgressTemplate(ProgressBar const& pb);
 void applyWin11CheckBoxTemplate(CheckBox const& cb);
+void applyWin11TextBoxTemplate(TextBox const& tb);
+std::string resolveFontFamily(const char* fontSpecUtf8);
+void applyDefaultFont(IInspectable const& obj);
 
 } // namespace winhx::internal

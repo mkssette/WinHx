@@ -10,7 +10,11 @@ FrameworkElement g_rootElem{ nullptr };
 int g_navHandle = 0;
 std::vector<int> g_accentButtons;
 std::unordered_map<int, IInspectable> g_objects;
+std::unordered_set<int> g_customFontIds;
+std::string g_defaultFontFamily;
+double g_defaultFontSize = -1.0;
 std::string g_tempStr;
+static std::unordered_map<std::string, std::string> g_fontCache;
 
 static bool g_initialized = false;
 static ULONG_PTR g_gdiplusToken = 0;
@@ -61,6 +65,7 @@ std::string hstrToUtf8(const hstring& s) {
 
 int storeObj(const IInspectable& obj) {
   if (!obj) return 0;
+  applyDefaultFont(obj);
   int id = g_nextHandle++;
   g_objects[id] = obj;
   return id;
@@ -263,9 +268,80 @@ void winhx_run_loop() {
   }
 }
 
-void winhx_load_font(const char* fontPathUtf8) {
-  std::wstring wp = toWide(fontPathUtf8);
-  AddFontResourceExW(wp.c_str(), FR_PRIVATE, nullptr);
+static bool hasFontFileExt(std::wstring const& s) {
+  if (s.size() < 4) return false;
+  std::wstring ext = s.substr(s.size() - 4);
+  for (auto& ch : ext) {
+    if (ch >= L'A' && ch <= L'Z') ch = (wchar_t)(ch + 32);
+  }
+  return ext == L".ttf" || ext == L".otf" || ext == L".ttc" || ext == L".fon";
+}
+
+static std::wstring normalizeFullPath(std::wstring const& path) {
+  wchar_t buf[MAX_PATH * 2]{};
+  DWORD len = GetFullPathNameW(path.c_str(), MAX_PATH * 2, buf, nullptr);
+  std::wstring res = (len > 0 && len < MAX_PATH * 2) ? std::wstring(buf) : path;
+  for (auto& ch : res) {
+    if (ch == L'\\') ch = L'/';
+  }
+  return res;
+}
+
+std::string resolveFontFamily(const char* fontSpecUtf8) {
+  if (!fontSpecUtf8 || !fontSpecUtf8[0]) return "";
+  std::string key(fontSpecUtf8);
+  auto it = g_fontCache.find(key);
+  if (it != g_fontCache.end()) return it->second;
+
+  std::wstring wide = toWide(fontSpecUtf8);
+  size_t hashPos = wide.find(L'#');
+  if (hashPos != std::wstring::npos) {
+    std::wstring pathPart = wide.substr(0, hashPos);
+    std::wstring famPart = wide.substr(hashPos + 1);
+    std::wstring absPath = normalizeFullPath(pathPart);
+    AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
+    std::string resolved = toUtf8(absPath + L"#" + famPart);
+    g_fontCache[key] = resolved;
+    return resolved;
+  }
+
+  if (hasFontFileExt(wide)) {
+    std::wstring absPath = normalizeFullPath(wide);
+    AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
+
+    std::wstring famName;
+    Gdiplus::PrivateFontCollection pfc;
+    if (pfc.AddFontFile(absPath.c_str()) == Gdiplus::Ok) {
+      int count = pfc.GetFamilyCount();
+      if (count > 0) {
+        std::vector<Gdiplus::FontFamily> fams(count);
+        int found = 0;
+        if (pfc.GetFamilies(count, fams.data(), &found) == Gdiplus::Ok && found > 0) {
+          WCHAR nameBuf[LF_FACESIZE]{};
+          if (fams[0].GetFamilyName(nameBuf) == Gdiplus::Ok && nameBuf[0]) {
+            famName = nameBuf;
+          }
+        }
+      }
+    }
+    if (famName.empty()) {
+      size_t slash = absPath.find_last_of(L'/');
+      size_t start = slash == std::wstring::npos ? 0 : slash + 1;
+      size_t dot = absPath.find_last_of(L'.');
+      famName = (dot != std::wstring::npos && dot > start) ? absPath.substr(start, dot - start) : absPath.substr(start);
+    }
+
+    std::string resolved = toUtf8(absPath + L"#" + famName);
+    g_fontCache[key] = resolved;
+    return resolved;
+  }
+
+  return key;
+}
+
+const char* winhx_load_font(const char* fontPathUtf8) {
+  g_tempStr = resolveFontFamily(fontPathUtf8);
+  return g_tempStr.c_str();
 }
 
 int winhx_load_xaml(const char* xamlUtf8) {

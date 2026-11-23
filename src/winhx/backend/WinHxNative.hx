@@ -41,7 +41,10 @@ extern class WinHxNative
   static function runLoop():Void;
 
   @:native("winhx_load_font")
-  static function loadFont(path:ConstCharStar):Void;
+  static function loadFont(path:ConstCharStar):ConstCharStar;
+
+  @:native("winhx_set_default_font")
+  static function setDefaultFont(familyOrPath:ConstCharStar, size:Float):Void;
 
   @:native("winhx_load_xaml")
   static function loadXaml(xaml:ConstCharStar):Int;

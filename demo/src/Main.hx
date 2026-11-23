@@ -117,6 +117,12 @@ class Main
       status.text = 'Backdrop: $val$note';
     });
 
+    var fontCombo = new ComboBox(["Segoe UI", "Consolas", "Georgia", "Impact", "Trebuchet MS"], 0, (_, val) ->
+    {
+      WinHx.setDefaultFont(val);
+      status.text = 'Font: $val';
+    });
+
     var row = new StackPanel(false, 8.0);
     row.add(new Button("Step Progress", () ->
     {
@@ -146,6 +152,7 @@ class Main
     c1.body.add(toggle);
     c1.body.add(check);
     c1.body.add(combo);
+    c1.body.add(fontCombo);
     c1.body.add(sliderLabel);
     c1.body.add(progressSlider);
     c1.body.add(opacitySlider);
