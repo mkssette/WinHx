@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class Button extends Widget
 {
@@ -17,7 +18,7 @@ class Button extends Widget
     this.onClick = onClick;
     WinHx.registerHandler(handle, (evt, _) ->
     {
-      if (evt == WinHx.EVT_CLICK && this.onClick != null) this.onClick();
+      if (evt == WinHxEvent.Click && this.onClick != null) this.onClick();
     });
   }
 

@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class NavView extends Widget
 {
@@ -13,7 +14,7 @@ class NavView extends Widget
     super(WinHxNative.createNavView());
     WinHx.registerHandler(handle, (evt, payload) ->
     {
-      if (evt == WinHx.EVT_NAV_CHANGED && onSelectionChanged != null) onSelectionChanged(payload);
+      if (evt == WinHxEvent.NavChanged && onSelectionChanged != null) onSelectionChanged(payload);
     });
   }
 

@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class ToggleSwitch extends Widget
 {
@@ -15,7 +16,7 @@ class ToggleSwitch extends Widget
     this.onChange = onChange;
     WinHx.registerHandler(handle, (evt, payload) ->
     {
-      if (evt == WinHx.EVT_TOGGLE && this.onChange != null) this.onChange(payload == "1");
+      if (evt == WinHxEvent.Toggle && this.onChange != null) this.onChange(payload == "1");
     });
   }
 

@@ -148,6 +148,9 @@ extern class WinHxNative
   @:native("winhx_set_background")
   static function setBackground(id:Int, argb:cpp.UInt32):Void;
 
+  @:native("winhx_set_background_image")
+  static function setBackgroundImage(id:Int, path:ConstCharStar, opacity:Float):Void;
+
   @:native("winhx_set_button_color")
   static function setButtonColor(id:Int, bgArgb:cpp.UInt32, hasFg:Int, fgArgb:cpp.UInt32):Void;
 

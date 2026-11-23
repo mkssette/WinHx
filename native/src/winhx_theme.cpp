@@ -376,6 +376,12 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
       res.Insert(box_value(winrt::xaml_typename<Primitives::ScrollBar>()), sbStyle);
     } catch (...) {}
   }
+
+  if (!g_defaultFontFamily.empty()) {
+    try {
+      res.Insert(box_value(L"ContentControlThemeFontFamily"), FontFamily(toHstr(g_defaultFontFamily.c_str())));
+    } catch (...) {}
+  }
 }
 
 void applyDefaultFont(IInspectable const& obj) {
@@ -445,11 +451,11 @@ void winhx_set_window_backdrop(int mode) {
       return;
     }
     if (mode == 2) {
-      winhx_set_acrylic(g_navHandle, 0xFF16161C, 0.72, 1);
+      winhx_set_acrylic(g_navHandle, 0xFF16161C, 0.65, 1);
     } else if (mode == 0) {
       winhx_set_background(g_navHandle, 0xFF18181D);
     } else {
-      winhx_set_acrylic(g_navHandle, 0xFF18181E, 0.84, 1);
+      winhx_set_background(g_navHandle, 0x00000000);
     }
   }
 }
@@ -503,6 +509,49 @@ void winhx_set_background(int id, unsigned int argb) {
   if (auto p = getObj<Panel>(id)) { p.Background(brush); return; }
   if (auto b = getObj<Border>(id)) { b.Background(brush); return; }
   if (auto ctrl = getObj<Control>(id)) { ctrl.Background(brush); return; }
+}
+
+void winhx_set_background_image(int id, const char* pathUtf8, double opacity) {
+  std::wstring wp = toWide(pathUtf8);
+  if (wp.empty()) return;
+  try {
+    Gdiplus::Bitmap bmp(wp.c_str());
+    if (bmp.GetLastStatus() != Gdiplus::Ok) return;
+    UINT w = bmp.GetWidth();
+    UINT h = bmp.GetHeight();
+    if (w == 0 || h == 0) return;
+
+    Gdiplus::Rect rect(0, 0, (INT)w, (INT)h);
+    Gdiplus::BitmapData bd{};
+    if (bmp.LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bd) != Gdiplus::Ok) return;
+
+    Imaging::WriteableBitmap wb((int32_t)w, (int32_t)h);
+    uint8_t* dst = nullptr;
+    auto buf = wb.PixelBuffer();
+    if (auto acc = buf.try_as<winrt::impl::IBufferByteAccess>()) {
+      acc->Buffer(&dst);
+    }
+    if (!dst) {
+      bmp.UnlockBits(&bd);
+      return;
+    }
+    const uint8_t* src = static_cast<const uint8_t*>(bd.Scan0);
+    UINT rowBytes = w * 4;
+    for (UINT y = 0; y < h; ++y) {
+      memcpy(dst + y * rowBytes, src + y * bd.Stride, rowBytes);
+    }
+    bmp.UnlockBits(&bd);
+    wb.Invalidate();
+
+    ImageBrush ib;
+    ib.ImageSource(wb);
+    ib.Stretch(Stretch::UniformToFill);
+    ib.Opacity(opacity);
+
+    if (auto p = getObj<Panel>(id)) { p.Background(ib); return; }
+    if (auto b = getObj<Border>(id)) { b.Background(ib); return; }
+    if (auto ctrl = getObj<Control>(id)) { ctrl.Background(ib); }
+  } catch (...) {}
 }
 
 void winhx_set_button_color(int id, unsigned int bgArgb, int hasFg, unsigned int fgArgb) {

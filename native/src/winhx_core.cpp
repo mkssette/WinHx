@@ -289,6 +289,31 @@ static std::wstring normalizeFullPath(std::wstring const& path) {
   return res;
 }
 
+static std::wstring getExeDirForward() {
+  wchar_t buf[MAX_PATH * 2]{};
+  DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH * 2);
+  if (len == 0 || len >= MAX_PATH * 2) return L"";
+  std::wstring p(buf);
+  for (auto& ch : p) {
+    if (ch == L'\\') ch = L'/';
+  }
+  size_t slash = p.find_last_of(L'/');
+  return slash == std::wstring::npos ? L"" : p.substr(0, slash);
+}
+
+static std::wstring buildXamlFontFamilySpec(std::wstring const& absPath, std::wstring const& famPart) {
+  AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
+  std::wstring exeDir = getExeDirForward();
+  if (!exeDir.empty() && absPath.size() > exeDir.size() + 1) {
+    std::wstring prefix = exeDir + L"/";
+    if (_wcsnicmp(absPath.c_str(), prefix.c_str(), prefix.size()) == 0) {
+      std::wstring rel = absPath.substr(prefix.size());
+      return L"ms-appx:///" + rel + L"#" + famPart + L", " + rel + L"#" + famPart + L", " + famPart;
+    }
+  }
+  return famPart;
+}
+
 std::string resolveFontFamily(const char* fontSpecUtf8) {
   if (!fontSpecUtf8 || !fontSpecUtf8[0]) return "";
   std::string key(fontSpecUtf8);
@@ -301,15 +326,13 @@ std::string resolveFontFamily(const char* fontSpecUtf8) {
     std::wstring pathPart = wide.substr(0, hashPos);
     std::wstring famPart = wide.substr(hashPos + 1);
     std::wstring absPath = normalizeFullPath(pathPart);
-    AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
-    std::string resolved = toUtf8(absPath + L"#" + famPart);
+    std::string resolved = toUtf8(buildXamlFontFamilySpec(absPath, famPart));
     g_fontCache[key] = resolved;
     return resolved;
   }
 
   if (hasFontFileExt(wide)) {
     std::wstring absPath = normalizeFullPath(wide);
-    AddFontResourceExW(absPath.c_str(), FR_PRIVATE, nullptr);
 
     std::wstring famName;
     Gdiplus::PrivateFontCollection pfc;
@@ -333,7 +356,7 @@ std::string resolveFontFamily(const char* fontSpecUtf8) {
       famName = (dot != std::wstring::npos && dot > start) ? absPath.substr(start, dot - start) : absPath.substr(start);
     }
 
-    std::string resolved = toUtf8(absPath + L"#" + famName);
+    std::string resolved = toUtf8(buildXamlFontFamilySpec(absPath, famName));
     g_fontCache[key] = resolved;
     return resolved;
   }

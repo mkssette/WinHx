@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class ComboBox extends Widget
 {
@@ -18,7 +19,7 @@ class ComboBox extends Widget
     setItems(items, initialIndex);
     WinHx.registerHandler(handle, (evt, _) ->
     {
-      if (evt == WinHx.EVT_COMBO_CHANGED && this.onChange != null)
+      if (evt == WinHxEvent.ComboChanged && this.onChange != null)
       {
         this.onChange(selectedIndex, selectedValue);
       }

@@ -12,14 +12,16 @@ int winhx_create_nav_view() {
 
   try {
     bool isWin11 = detectWindowsBuild() >= 22000;
-    Brush paneBrush = makeAcrylicBrush(0xFF1C1C24, isWin11 ? 0.58 : 0.78, isWin11);
+    Brush paneBrush = isWin11
+      ? makeBrush(0x30181820)
+      : makeAcrylicBrush(0xFF1C1C24, 0.78, false);
     auto res = nav.Resources();
     res.Insert(box_value(L"NavigationViewExpandedPaneBackground"), paneBrush);
     res.Insert(box_value(L"NavigationViewDefaultPaneBackground"), paneBrush);
     res.Insert(box_value(L"NavigationViewTopPaneBackground"), paneBrush);
 
     if (isWin11) {
-      nav.Background(makeAcrylicBrush(0xFF14141A, 0.78, true));
+      nav.Background(makeBrush(0x00000000));
     } else {
       nav.Background(makeBrush(0xFF18181D));
     }

@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class CheckBox extends Widget
 {
@@ -15,7 +16,7 @@ class CheckBox extends Widget
     this.onChange = onChange;
     WinHx.registerHandler(handle, (evt, payload) ->
     {
-      if (evt == WinHx.EVT_CHECKBOX && this.onChange != null) this.onChange(payload == "1");
+      if (evt == WinHxEvent.CheckBox && this.onChange != null) this.onChange(payload == "1");
     });
   }
 

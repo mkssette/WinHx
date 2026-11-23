@@ -3,6 +3,7 @@ package winhx.controls;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class Slider extends Widget
 {
@@ -15,7 +16,7 @@ class Slider extends Widget
     this.onChange = onChange;
     WinHx.registerHandler(handle, (evt, payload) ->
     {
-      if (evt == WinHx.EVT_SLIDER_CHANGED && this.onChange != null)
+      if (evt == WinHxEvent.SliderChanged && this.onChange != null)
       {
         var v:Float = Std.parseFloat(payload);
         if (!Math.isNaN(v)) this.onChange(v);

@@ -9,6 +9,7 @@ import haxe.io.Bytes;
 import winhx.backend.WinHxNative;
 import winhx.core.RgbaImage;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 import winhx.core.WindowBackdrop;
 
 /**
@@ -16,32 +17,24 @@ import winhx.core.WindowBackdrop;
  */
 class WinHx
 {
-  public static inline final EVT_CLICK:Int = 1;
-  public static inline final EVT_TOGGLE:Int = 2;
-  public static inline final EVT_TEXT_CHANGED:Int = 3;
-  public static inline final EVT_COMBO_CHANGED:Int = 4;
-  public static inline final EVT_NAV_CHANGED:Int = 5;
-  public static inline final EVT_DROP_FILE:Int = 6;
-  public static inline final EVT_SLIDER_CHANGED:Int = 7;
-  public static inline final EVT_CHECKBOX:Int = 8;
-
-  static var handlers:Map<Int, (Int, String) -> Void> = new Map();
+  static var handlers:Map<Int, (WinHxEvent, String) -> Void> = new Map();
   public static var onDropFile:Null<String->Void> = null;
   static var windowId:Int = 0;
 
   static function dispatchNative(id:Int, eventType:Int, payload:ConstCharStar):Void
   {
     var str:String = payload != null ? (payload : String) : "";
-    if (eventType == EVT_DROP_FILE)
+    var ev:WinHxEvent = eventType;
+    if (ev == DropFile)
     {
       if (onDropFile != null) onDropFile(str);
       return;
     }
     var h = handlers.get(id);
-    if (h != null) h(eventType, str);
+    if (h != null) h(ev, str);
   }
 
-  public static function registerHandler(id:Int, fn:(Int, String) -> Void):Void
+  public static function registerHandler(id:Int, fn:(WinHxEvent, String) -> Void):Void
   {
     handlers.set(id, fn);
   }

@@ -85,6 +85,12 @@ class Widget
     return this;
   }
 
+  public function setBackgroundImage(path:String, opacity:Float = 1.0):Widget
+  {
+    WinHxNative.setBackgroundImage(handle, path, opacity);
+    return this;
+  }
+
   public function setAcrylic(tintArgb:Int = 0xFF1E1E24, tintOpacity:Float = 0.65, hostBackdrop:Bool = true):Widget
   {
     WinHxNative.setAcrylic(handle, tintArgb, tintOpacity, hostBackdrop ? 1 : 0);

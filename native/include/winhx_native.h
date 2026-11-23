@@ -68,6 +68,7 @@ const char* winhx_get_text(int id);
 void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold);
 void winhx_set_foreground(int id, unsigned int argb);
 void winhx_set_background(int id, unsigned int argb);
+void winhx_set_background_image(int id, const char* pathUtf8, double opacity);
 void winhx_set_button_color(int id, unsigned int bgArgb, int hasFg, unsigned int fgArgb);
 void winhx_set_acrylic(int id, unsigned int tintArgb, double tintOpacity, int hostBackdrop);
 void winhx_set_opacity(int id, double alpha01);

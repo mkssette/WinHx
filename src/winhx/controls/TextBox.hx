@@ -4,6 +4,7 @@ import cpp.ConstCharStar;
 import winhx.WinHx;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
+import winhx.core.WinHxEvent;
 
 class TextBox extends Widget
 {
@@ -15,7 +16,7 @@ class TextBox extends Widget
     super(WinHxNative.createTextBox(text, placeholder, multiline ? 1 : 0, readOnly ? 1 : 0));
     WinHx.registerHandler(handle, (evt, payload) ->
     {
-      if (evt == WinHx.EVT_TEXT_CHANGED && onChange != null) onChange(payload);
+      if (evt == WinHxEvent.TextChanged && onChange != null) onChange(payload);
     });
   }
 
