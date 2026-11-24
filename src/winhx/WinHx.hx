@@ -64,11 +64,13 @@ class WinHx
     return WinHxNative.isSystemDark() != 0;
   }
 
-  public static function initWindow(title:String, width:Int = 1280, height:Int = 760, ?darkMica:Bool):Int
+  public static function initWindow(title:String, width:Int = 1280, height:Int = 760, ?darkMica:Bool, resizable:Bool = true, maximizable:Bool = true):Int
   {
     WinHxNative.init(Callable.fromStaticFunction(dispatchNative));
     var dark:Bool = darkMica ?? isSystemDark();
     windowId = WinHxNative.createWindow(title, width, height, dark ? 1 : 0);
+    if (!resizable) WinHxNative.setWindowResizable(0);
+    if (!maximizable) WinHxNative.setWindowMaximizable(0);
     return windowId;
   }
 
@@ -77,6 +79,28 @@ class WinHx
     var effective:WindowBackdrop = (!supportsMica() && (mode == Mica || mode == TabbedMica)) ? Acrylic : mode;
     var m:Int = switch (effective) { case Solid: 0; case Mica: 1; case Acrylic: 2; case TabbedMica: 3; };
     WinHxNative.setWindowBackdrop(m);
+  }
+
+  public static function setWindowLimits(minWidth:Int = 0, minHeight:Int = 0, maxWidth:Int = 0, maxHeight:Int = 0):Void
+  {
+    WinHxNative.setWindowLimits(minWidth, minHeight, maxWidth, maxHeight);
+  }
+
+  public static function setResizable(resizable:Bool):Void
+  {
+    WinHxNative.setWindowResizable(resizable ? 1 : 0);
+  }
+
+  public static function setMaximizable(maximizable:Bool):Void
+  {
+    WinHxNative.setWindowMaximizable(maximizable ? 1 : 0);
+  }
+
+  public static function setFixedSize(width:Int, height:Int):Void
+  {
+    WinHxNative.setWindowLimits(width, height, width, height);
+    WinHxNative.setWindowResizable(0);
+    WinHxNative.setWindowMaximizable(0);
   }
 
   public static function setRoot(widget:Widget):Void

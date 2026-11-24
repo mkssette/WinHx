@@ -28,6 +28,15 @@ extern class WinHxNative
   @:native("winhx_set_window_backdrop")
   static function setWindowBackdrop(mode:Int):Void;
 
+  @:native("winhx_set_window_limits")
+  static function setWindowLimits(minW:Int, minH:Int, maxW:Int, maxH:Int):Void;
+
+  @:native("winhx_set_window_resizable")
+  static function setWindowResizable(resizable:Int):Void;
+
+  @:native("winhx_set_window_maximizable")
+  static function setWindowMaximizable(maximizable:Int):Void;
+
   @:native("winhx_set_root")
   static function setRoot(id:Int):Void;
 

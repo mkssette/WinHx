@@ -21,6 +21,10 @@ static ULONG_PTR g_gdiplusToken = 0;
 static WindowsXamlManager g_xamlManager{ nullptr };
 static int g_nextHandle = 1;
 static int g_winBuild = 0;
+static int g_minW = 0;
+static int g_minH = 0;
+static int g_maxW = 0;
+static int g_maxH = 0;
 
 int detectWindowsBuild() {
   if (g_winBuild > 0) return g_winBuild;
@@ -100,6 +104,15 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         SetWindowPos(g_xamlHwnd, nullptr, 0, 0, LOWORD(lParam), HIWORD(lParam), SWP_SHOWWINDOW | SWP_NOZORDER);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
+      if (g_minW > 0) mmi->ptMinTrackSize.x = g_minW;
+      if (g_minH > 0) mmi->ptMinTrackSize.y = g_minH;
+      if (g_maxW > 0) mmi->ptMaxTrackSize.x = g_maxW;
+      if (g_maxH > 0) mmi->ptMaxTrackSize.y = g_maxH;
+      return 0;
+    }
 
     case WM_DROPFILES: {
       HDROP hDrop = (HDROP)wParam;
@@ -238,6 +251,29 @@ void winhx_show_window(int /*windowId*/) {
     ShowWindow(g_mainHwnd, SW_SHOW);
     UpdateWindow(g_mainHwnd);
   }
+}
+
+void winhx_set_window_limits(int minW, int minH, int maxW, int maxH) {
+  g_minW = minW;
+  g_minH = minH;
+  g_maxW = maxW;
+  g_maxH = maxH;
+}
+
+static void updateWindowStyleFlag(LONG flag, bool enabled) {
+  if (!g_mainHwnd) return;
+  LONG style = GetWindowLongW(g_mainHwnd, GWL_STYLE);
+  style = enabled ? (style | flag) : (style & ~flag);
+  SetWindowLongW(g_mainHwnd, GWL_STYLE, style);
+  SetWindowPos(g_mainHwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+
+void winhx_set_window_resizable(int resizable) {
+  updateWindowStyleFlag(WS_THICKFRAME, resizable != 0);
+}
+
+void winhx_set_window_maximizable(int maximizable) {
+  updateWindowStyleFlag(WS_MAXIMIZEBOX, maximizable != 0);
 }
 
 int winhx_pump_events() {
