@@ -7,6 +7,8 @@ HWND g_mainHwnd = nullptr;
 HWND g_xamlHwnd = nullptr;
 DesktopWindowXamlSource g_xamlSource{ nullptr };
 FrameworkElement g_rootElem{ nullptr };
+int g_rootHandle = 0;
+int g_backdropMode = 1;
 int g_navHandle = 0;
 std::vector<int> g_accentButtons;
 std::unordered_map<int, IInspectable> g_objects;
@@ -212,7 +214,8 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
     nullptr, nullptr, hInst, nullptr
   );
 
-  applyWindowBackdrop(g_mainHwnd, darkMica != 0 ? 1 : 0);
+  g_backdropMode = darkMica != 0 ? 1 : 0;
+  applyWindowBackdrop(g_mainHwnd, g_backdropMode);
   DragAcceptFiles(g_mainHwnd, TRUE);
 
   try {
@@ -233,6 +236,7 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
 }
 
 void winhx_set_root(int controlId) {
+  g_rootHandle = controlId;
   auto elem = getObj<UIElement>(controlId);
   if (elem && g_xamlSource) {
     try {
@@ -242,6 +246,15 @@ void winhx_set_root(int controlId) {
         applyWin11ThemeResources(fe);
       }
       g_xamlSource.Content(elem);
+      if (g_navHandle > 0) {
+        winhx_set_window_backdrop(g_backdropMode);
+      } else {
+        bool hasBg = false;
+        if (auto p = elem.try_as<Panel>()) hasBg = p.Background() != nullptr;
+        else if (auto br = elem.try_as<Border>()) hasBg = br.Background() != nullptr;
+        else if (auto ctrl = elem.try_as<Control>()) hasBg = ctrl.Background() != nullptr;
+        if (!hasBg) winhx_set_window_backdrop(g_backdropMode);
+      }
     } catch (...) {}
   }
 }

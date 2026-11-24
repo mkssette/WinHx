@@ -21,9 +21,9 @@ int winhx_create_nav_view() {
     res.Insert(box_value(L"NavigationViewTopPaneBackground"), paneBrush);
 
     if (isWin11) {
-      nav.Background(makeBrush(0x00000000));
+      nav.Background(makeBrush(0xD0202026));
     } else {
-      nav.Background(makeBrush(0xFF18181D));
+      nav.Background(makeBrush(0xFF1C1C22));
     }
   } catch (...) {
     nav.Background(makeBrush(0xFF18181D));

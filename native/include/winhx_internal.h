@@ -57,6 +57,8 @@ extern HWND g_mainHwnd;
 extern HWND g_xamlHwnd;
 extern DesktopWindowXamlSource g_xamlSource;
 extern FrameworkElement g_rootElem;
+extern int g_rootHandle;
+extern int g_backdropMode;
 extern int g_navHandle;
 extern std::vector<int> g_accentButtons;
 extern std::unordered_map<int, IInspectable> g_objects;

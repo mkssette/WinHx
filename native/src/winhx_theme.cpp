@@ -439,24 +439,28 @@ int winhx_is_system_dark() {
 }
 
 void winhx_set_window_backdrop(int mode) {
+  g_backdropMode = mode;
   bool isWin11 = detectWindowsBuild() >= 22000;
   if (g_mainHwnd) applyWindowBackdrop(g_mainHwnd, mode);
-  if (g_navHandle > 0) {
-    if (!isWin11) {
-      if (mode == 2) {
-        winhx_set_acrylic(g_navHandle, 0xFF16161C, 0.78, 0);
-      } else {
-        winhx_set_background(g_navHandle, 0xFF18181D);
-      }
-      return;
-    }
+
+  int targetId = g_navHandle > 0 ? g_navHandle : g_rootHandle;
+  if (targetId <= 0) return;
+
+  if (!isWin11) {
     if (mode == 2) {
-      winhx_set_acrylic(g_navHandle, 0xFF16161C, 0.65, 1);
-    } else if (mode == 0) {
-      winhx_set_background(g_navHandle, 0xFF18181D);
+      winhx_set_acrylic(targetId, 0xFF16161C, 0.78, 0);
     } else {
-      winhx_set_background(g_navHandle, 0x00000000);
+      winhx_set_background(targetId, 0xFF1C1C22);
     }
+    return;
+  }
+
+  if (mode == 2) {
+    winhx_set_acrylic(targetId, 0xFF16161C, 0.65, 1);
+  } else if (mode == 0) {
+    winhx_set_background(targetId, 0xFF1C1C22);
+  } else {
+    winhx_set_background(targetId, 0xD0202026);
   }
 }
 
