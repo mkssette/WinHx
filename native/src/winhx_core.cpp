@@ -100,14 +100,9 @@ void emitEvent(int id, int type, const std::string& payload) {
 static void restoreXamlVisualState(HWND hwnd) {
   applyWindowBackdrop(hwnd, g_backdropMode);
   if (!g_rootElem) return;
-  // Cycling RequestedTheme synchronously forces XAML Islands to re-resolve
-  // theme brushes and re-rasterize text/glyph surfaces after a minimize/restore.
-  g_rootElem.RequestedTheme(ElementTheme::Light);
   g_rootElem.RequestedTheme(ElementTheme::Dark);
-  refreshThemePalette();
   g_rootElem.InvalidateMeasure();
   g_rootElem.InvalidateArrange();
-  g_rootElem.UpdateLayout();
 }
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {

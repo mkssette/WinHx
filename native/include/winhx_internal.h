@@ -103,6 +103,7 @@ inline void safeCornerRadius(TCtrl const& ctrl, double r) {
 
 Color argbColor(unsigned int argb);
 SolidColorBrush makeBrush(unsigned int argb);
+void applyForegroundRecursive(IInspectable const& obj, Brush const& brush);
 Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackdrop);
 void emitEvent(int id, int type, const std::string& payload = "");
 void applyWindowBackdrop(HWND hwnd, int mode);

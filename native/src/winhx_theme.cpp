@@ -57,12 +57,26 @@ static unsigned int shiftChannel(unsigned int argb, int delta) {
   return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
+void applyForegroundRecursive(IInspectable const& obj, Brush const& brush) {
+  if (!obj || !brush) return;
+  if (auto tb = obj.try_as<TextBlock>()) { tb.Foreground(brush); return; }
+  if (auto ic = obj.try_as<IconElement>()) { ic.Foreground(brush); return; }
+  if (auto p = obj.try_as<Panel>()) {
+    for (auto const& child : p.Children()) applyForegroundRecursive(child, brush);
+    return;
+  }
+  if (auto b = obj.try_as<Border>()) { applyForegroundRecursive(b.Child(), brush); return; }
+  if (auto cc = obj.try_as<ContentControl>()) { applyForegroundRecursive(cc.Content(), brush); return; }
+  if (auto vb = obj.try_as<Viewbox>()) { applyForegroundRecursive(vb.Child(), brush); }
+}
+
 static void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int over, unsigned int pressed, unsigned int fg) {
   if (!btn) return;
   try {
     auto res = btn.Resources();
+    auto fgBrush = makeBrush(fg);
     btn.Background(makeBrush(bg));
-    btn.Foreground(makeBrush(fg));
+    btn.Foreground(fgBrush);
     btn.BorderBrush(makeBrush(0x28FFFFFF));
     setResBrush(res, L"ButtonBackground", bg);
     setResBrush(res, L"ButtonBackgroundPointerOver", over);
@@ -72,6 +86,7 @@ static void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int 
     setResBrush(res, L"ButtonForegroundPressed", fg);
     setResBrush(res, L"ButtonBorderBrush", 0x30FFFFFF);
     setResBrush(res, L"ButtonBorderBrushPointerOver", 0x44FFFFFF);
+    applyForegroundRecursive(btn.Content(), fgBrush);
   } catch (...) {}
 }
 
@@ -203,10 +218,14 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"DefaultTextForegroundThemeBrush", 0xFFFFFFFF);
   setBrush(L"SystemControlForegroundBaseHighBrush", 0xFFFFFFFF);
   setBrush(L"SystemControlForegroundBaseMediumHighBrush", 0xD0FFFFFF);
+  setBrush(L"SystemControlForegroundBaseMediumBrush", 0xB8FFFFFF);
+  setBrush(L"SystemControlForegroundBaseMediumLowBrush", 0x88FFFFFF);
   setBrush(L"SystemControlHighlightBaseHighBrush", 0xFFFFFFFF);
   setBrush(L"SystemControlHighlightAltBaseHighBrush", 0xFFFFFFFF);
   setBrush(L"SystemControlPageTextBaseHighBrush", 0xFFFFFFFF);
   setBrush(L"SystemControlPageTextBaseMediumBrush", 0xB8FFFFFF);
+  setBrush(L"TextFillColorPrimaryBrush", 0xFFFFFFFF);
+  setBrush(L"TextFillColorSecondaryBrush", 0xB8FFFFFF);
   setBrush(L"TextControlForeground", 0xFFFFFFFF);
   setBrush(L"TextControlForegroundPointerOver", 0xFFFFFFFF);
   setBrush(L"TextControlForegroundFocused", 0xFFFFFFFF);
@@ -274,9 +293,15 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"ComboBoxItemPillFill", pal.light2);
 
   setBrush(L"NavigationViewSelectionIndicatorForeground", pal.light2);
+  setBrush(L"NavigationViewButtonForeground", 0xE8FFFFFF);
+  setBrush(L"NavigationViewButtonForegroundPointerOver", 0xFFFFFFFF);
+  setBrush(L"NavigationViewButtonForegroundPressed", 0xD0FFFFFF);
+  setBrush(L"NavigationViewButtonForegroundDisabled", 0x66FFFFFF);
+  setBrush(L"NavigationViewBackButtonForeground", 0xE8FFFFFF);
   setBrush(L"NavigationViewItemForeground", 0xE8FFFFFF);
   setBrush(L"NavigationViewItemForegroundPointerOver", 0xFFFFFFFF);
   setBrush(L"NavigationViewItemForegroundPressed", 0xFFFFFFFF);
+  setBrush(L"NavigationViewItemForegroundDisabled", 0x66FFFFFF);
   setBrush(L"NavigationViewItemForegroundChecked", 0xFFFFFFFF);
   setBrush(L"NavigationViewItemForegroundCheckedPointerOver", 0xFFFFFFFF);
   setBrush(L"NavigationViewItemForegroundCheckedPressed", 0xFFFFFFFF);
@@ -399,13 +424,34 @@ void applyDefaultFont(IInspectable const& obj) {
   } catch (...) {}
 }
 
+static ResourceDictionary getOrCreateThemeDict(ResourceDictionary const& rootRes, const wchar_t* themeKey) {
+  auto themes = rootRes.ThemeDictionaries();
+  auto key = box_value(themeKey);
+  if (themes.HasKey(key)) {
+    if (auto existing = themes.Lookup(key).try_as<ResourceDictionary>()) {
+      return existing;
+    }
+  }
+  ResourceDictionary dict;
+  themes.Insert(key, dict);
+  return dict;
+}
+
+static void applyThemeToResourceDict(ResourceDictionary const& res, AccentPalette const& pal) {
+  if (!res) return;
+  populateThemeDictionary(res, pal);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"Dark"), pal);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"Light"), pal);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"Default"), pal);
+}
+
 void applyWin11ThemeResources(FrameworkElement const& fe) {
   if (!fe) return;
   try {
     AccentPalette pal = queryUserAccentPalette();
-    populateThemeDictionary(fe.Resources(), pal);
+    applyThemeToResourceDict(fe.Resources(), pal);
     if (auto app = Application::Current()) {
-      populateThemeDictionary(app.Resources(), pal);
+      applyThemeToResourceDict(app.Resources(), pal);
     }
   } catch (...) {}
 }

@@ -154,6 +154,9 @@ void winhx_set_content(int controlId, int childId) {
     btn.HorizontalContentAlignment(HorizontalAlignment::Center);
     btn.VerticalContentAlignment(VerticalAlignment::Center);
     btn.Content(child);
+    if (btn.ReadLocalValue(Control::ForegroundProperty()) != DependencyProperty::UnsetValue()) {
+      applyForegroundRecursive(child, btn.Foreground());
+    }
     return;
   }
   if (auto cc = getObj<ContentControl>(controlId)) {
