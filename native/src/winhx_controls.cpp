@@ -42,11 +42,28 @@ int winhx_create_nav_view() {
   return id;
 }
 
+static FontIcon makeWinFontIcon(const char* glyphUtf8, double size) {
+  FontIcon fi;
+  fi.RequestedTheme(ElementTheme::Dark);
+  const wchar_t* fontName = detectWindowsBuild() >= 22000 ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+  fi.FontFamily(FontFamily(fontName));
+  if (size > 0) fi.FontSize(size);
+  fi.Glyph(toHstr(glyphUtf8));
+  return fi;
+}
+
 int winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8) {
   NavigationViewItem item;
+  item.RequestedTheme(ElementTheme::Dark);
   item.Tag(box_value(toHstr(tagUtf8)));
   item.Content(box_value(toHstr(labelUtf8)));
   return storeObj(item);
+}
+
+void winhx_nav_item_set_icon(int itemId, const char* glyphUtf8) {
+  if (auto item = getObj<NavigationViewItem>(itemId)) {
+    item.Icon(makeWinFontIcon(glyphUtf8, 0));
+  }
 }
 
 void winhx_nav_add_item(int navId, int itemId) {
@@ -117,6 +134,33 @@ int winhx_create_text_block(const char* textUtf8) {
   return storeObj(tb);
 }
 
+int winhx_create_icon(const char* glyphUtf8, double size) {
+  return storeObj(makeWinFontIcon(glyphUtf8, size > 0 ? size : 16.0));
+}
+
+void winhx_set_icon_glyph(int id, const char* glyphUtf8) {
+  if (auto fi = getObj<FontIcon>(id)) {
+    fi.Glyph(toHstr(glyphUtf8));
+  }
+}
+
+void winhx_set_content(int controlId, int childId) {
+  auto child = getObj<UIElement>(childId);
+  if (!child) return;
+  if (auto btn = getObj<Button>(controlId)) {
+    if (child.try_as<IconElement>()) {
+      btn.Padding(Thickness{ 8, 6, 8, 6 });
+    }
+    btn.HorizontalContentAlignment(HorizontalAlignment::Center);
+    btn.VerticalContentAlignment(VerticalAlignment::Center);
+    btn.Content(child);
+    return;
+  }
+  if (auto cc = getObj<ContentControl>(controlId)) {
+    cc.Content(child);
+  }
+}
+
 int winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int multiline, int readOnly) {
   TextBox tb;
   tb.RequestedTheme(ElementTheme::Dark);
@@ -146,7 +190,9 @@ int winhx_create_button(const char* textUtf8, int accent) {
   btn.Content(box_value(toHstr(textUtf8)));
   safeCornerRadius(btn, 4);
   btn.BorderThickness(Thickness{ 1, 1, 1, 1 });
-  btn.Padding(Thickness{ 16, 7, 16, 7 });
+  btn.Padding(Thickness{ 12, 6, 12, 6 });
+  btn.HorizontalContentAlignment(HorizontalAlignment::Center);
+  btn.VerticalContentAlignment(VerticalAlignment::Center);
   if (accent == 1) {
     applyAccentButtonBrushes(btn, queryUserAccentPalette());
   } else if (accent == 2) {

@@ -38,6 +38,7 @@ int  winhx_find_name(int rootId, const char* nameUtf8);
 
 int  winhx_create_nav_view();
 int  winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8);
+void winhx_nav_item_set_icon(int itemId, const char* glyphUtf8);
 void winhx_nav_add_item(int navId, int itemId);
 void winhx_nav_set_content(int navId, int contentId);
 void winhx_nav_select_tag(int navId, const char* tagUtf8);
@@ -48,6 +49,9 @@ int  winhx_create_stack(int vertical, double spacing);
 int  winhx_create_border();
 int  winhx_create_scroll_viewer();
 int  winhx_create_text_block(const char* textUtf8);
+int  winhx_create_icon(const char* glyphUtf8, double size);
+void winhx_set_icon_glyph(int id, const char* glyphUtf8);
+void winhx_set_content(int controlId, int childId);
 int  winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int multiline, int readOnly);
 int  winhx_create_button(const char* textUtf8, int accent);
 int  winhx_create_toggle(const char* labelUtf8, int checked);

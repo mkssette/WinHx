@@ -67,6 +67,9 @@ extern class WinHxNative
   @:native("winhx_create_nav_item")
   static function createNavItem(tag:ConstCharStar, label:ConstCharStar):Int;
 
+  @:native("winhx_nav_item_set_icon")
+  static function navItemSetIcon(itemId:Int, glyph:ConstCharStar):Void;
+
   @:native("winhx_nav_add_item")
   static function navAddItem(navId:Int, itemId:Int):Void;
 
@@ -93,6 +96,15 @@ extern class WinHxNative
 
   @:native("winhx_create_text_block")
   static function createTextBlock(text:ConstCharStar):Int;
+
+  @:native("winhx_create_icon")
+  static function createIcon(glyph:ConstCharStar, size:Float):Int;
+
+  @:native("winhx_set_icon_glyph")
+  static function setIconGlyph(id:Int, glyph:ConstCharStar):Void;
+
+  @:native("winhx_set_content")
+  static function setContent(controlId:Int, childId:Int):Void;
 
   @:native("winhx_create_text_box")
   static function createTextBox(text:ConstCharStar, placeholder:ConstCharStar, multiline:Int, readOnly:Int):Int;

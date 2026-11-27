@@ -18,9 +18,14 @@ class NavView extends Widget
     });
   }
 
-  public function addItem(tag:String, label:String, ?fontFamily:String):Widget
+  public function addItem(tag:String, label:String, ?icon:WinSymbol, ?fontFamily:String):Widget
   {
     var item = new Widget(WinHxNative.createNavItem(tag, label));
+    if (icon != null)
+    {
+      var g:String = icon;
+      WinHxNative.navItemSetIcon(item.handle, g);
+    }
     if (fontFamily != null) item.setFont(fontFamily, 14, false);
     WinHxNative.navAddItem(handle, item.handle);
     return item;

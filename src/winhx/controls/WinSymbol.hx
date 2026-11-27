@@ -1,0 +1,141 @@
+package winhx.controls;
+
+/**
+ * Windows Segoe Fluent Icons / Segoe MDL2 Assets glyph constants.
+ */
+enum abstract WinSymbol(String) from String to String
+{
+  // Media & Audio
+  var Play = "\uE768";
+  var PlaySolid = "\uF5B0";
+  var Pause = "\uE769";
+  var Stop = "\uE71A";
+  var Previous = "\uE892";
+  var Next = "\uE893";
+  var Rewind = "\uEB9E";
+  var FastForward = "\uEB9D";
+  var Volume = "\uE767";
+  var Mute = "\uE74F";
+  var MusicNote = "\uEC4F";
+  var Audio = "\uE8D6";
+  var RepeatAll = "\uE8EE";
+  var RepeatOne = "\uE8ED";
+  var Shuffle = "\uE8B1";
+  var Microphone = "\uE720";
+  var Video = "\uE714";
+  var Camera = "\uE722";
+  var Photo = "\uEB9F";
+  var Pictures = "\uE8B9";
+  var Slideshow = "\uE786";
+  var FullScreen = "\uE740";
+  var BackToWindow = "\uE73F";
+
+  // Files & Folders
+  var OpenFile = "\uE8E5";
+  var Folder = "\uE8B7";
+  var NewFolder = "\uE8F4";
+  var Save = "\uE74E";
+  var SaveAs = "\uE792";
+  var SaveLocal = "\uE78C";
+  var Document = "\uE8A5";
+  var Page = "\uE7C3";
+  var Copy = "\uE8C8";
+  var Cut = "\uE8C6";
+  var Paste = "\uE77F";
+  var Delete = "\uE74D";
+  var Rename = "\uE8AC";
+  var Download = "\uE896";
+  var Upload = "\uE898";
+  var Share = "\uE72D";
+  var Attach = "\uE723";
+  var Print = "\uE749";
+
+  // Navigation & Arrows
+  var Back = "\uE72B";
+  var Forward = "\uE72A";
+  var Up = "\uE74A";
+  var ChevronUp = "\uE70E";
+  var ChevronDown = "\uE70D";
+  var ChevronLeft = "\uE76B";
+  var ChevronRight = "\uE76C";
+  var Home = "\uE80F";
+  var Refresh = "\uE72C";
+  var Sync = "\uE895";
+  var Undo = "\uE7A7";
+  var Redo = "\uE7A6";
+  var GlobalNavButton = "\uE700";
+  var More = "\uE712";
+  var MoreVertical = "\uE712";
+  var OpenInNewWindow = "\uE8A7";
+
+  // Actions & Editing
+  var Add = "\uE710";
+  var Remove = "\uE738";
+  var Edit = "\uE70F";
+  var Accept = "\uE73E";
+  var Cancel = "\uE711";
+  var Clear = "\uE894";
+  var Search = "\uE721";
+  var Filter = "\uE71C";
+  var Sort = "\uE8CB";
+  var ZoomIn = "\uE8A3";
+  var ZoomOut = "\uE71F";
+  var Pin = "\uE718";
+  var Unpin = "\uE77A";
+  var FavoriteStar = "\uE734";
+  var FavoriteStarFill = "\uE735";
+  var Like = "\uE8E1";
+  var Dislike = "\uE8E0";
+  var Heart = "\uEB51";
+  var HeartFill = "\uEB52";
+  var Flag = "\uE7C1";
+  var Tag = "\uE8EC";
+  var Lock = "\uE72E";
+  var Unlock = "\uE785";
+  var View = "\uE890";
+  var Hide = "\uED1A";
+
+  // Layout & Lists
+  var List = "\uEA37";
+  var BulletedList = "\uE8FD";
+  var Grid = "\uF0E2";
+  var DockLeft = "\uE90C";
+  var DockRight = "\uE90D";
+  var DockBottom = "\uE90E";
+  var AlignLeft = "\uE8E4";
+  var AlignCenter = "\uE8E3";
+  var AlignRight = "\uE8E2";
+
+  // System & Status
+  var Settings = "\uE713";
+  var Info = "\uE946";
+  var Help = "\uE897";
+  var Warning = "\uE7BA";
+  var ErrorBadge = "\uEA39";
+  var Completed = "\uE930";
+  var Clock = "\uE823";
+  var Calendar = "\uE787";
+  var Contact = "\uE77B";
+  var People = "\uE716";
+  var Mail = "\uE715";
+  var Message = "\uE8BD";
+  var Phone = "\uE717";
+  var Wifi = "\uE701";
+  var Bluetooth = "\uE702";
+  var Battery = "\uE850";
+  var Brightness = "\uE706";
+  var QuietHours = "\uE708";
+  var PowerButton = "\uE7E8";
+  var Globe = "\uE774";
+  var Link = "\uE71B";
+  var Code = "\uE943";
+  var CommandPrompt = "\uE756";
+  var Bug = "\uEBE8";
+  var Color = "\uE790";
+  var Font = "\uE8D2";
+  var Keyboard = "\uE765";
+  var Library = "\uE8F1";
+  var Shop = "\uE719";
+  var MapPin = "\uE707";
+  var Send = "\uE724";
+}

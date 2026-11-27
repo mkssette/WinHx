@@ -27,6 +27,7 @@ static int g_minW = 0;
 static int g_minH = 0;
 static int g_maxW = 0;
 static int g_maxH = 0;
+static bool g_wasMinimized = false;
 
 int detectWindowsBuild() {
   if (g_winBuild > 0) return g_winBuild;
@@ -96,16 +97,40 @@ void emitEvent(int id, int type, const std::string& payload) {
   }
 }
 
+static void restoreXamlVisualState(HWND hwnd) {
+  applyWindowBackdrop(hwnd, g_backdropMode);
+  if (!g_rootElem) return;
+  // Cycling RequestedTheme synchronously forces XAML Islands to re-resolve
+  // theme brushes and re-rasterize text/glyph surfaces after a minimize/restore.
+  g_rootElem.RequestedTheme(ElementTheme::Light);
+  g_rootElem.RequestedTheme(ElementTheme::Dark);
+  refreshThemePalette();
+  g_rootElem.InvalidateMeasure();
+  g_rootElem.InvalidateArrange();
+  g_rootElem.UpdateLayout();
+}
+
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
     case WM_ERASEBKGND:
       return 1;
 
-    case WM_SIZE:
-      if (g_xamlHwnd) {
-        SetWindowPos(g_xamlHwnd, nullptr, 0, 0, LOWORD(lParam), HIWORD(lParam), SWP_SHOWWINDOW | SWP_NOZORDER);
+    case WM_SIZE: {
+      if (wParam == SIZE_MINIMIZED) {
+        g_wasMinimized = true;
+        return 0;
+      }
+      int width = LOWORD(lParam);
+      int height = HIWORD(lParam);
+      if (g_xamlHwnd && width > 0 && height > 0) {
+        SetWindowPos(g_xamlHwnd, nullptr, 0, 0, width, height, SWP_SHOWWINDOW | SWP_NOZORDER);
+      }
+      if (g_wasMinimized && width > 0 && height > 0) {
+        g_wasMinimized = false;
+        restoreXamlVisualState(hwnd);
       }
       return 0;
+    }
 
     case WM_GETMINMAXINFO: {
       MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(lParam);

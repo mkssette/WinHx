@@ -22,6 +22,12 @@ class Button extends Widget
     });
   }
 
+  public function setContent(child:Widget):Button
+  {
+    WinHxNative.setContent(handle, child.handle);
+    return this;
+  }
+
   public function setColor(bgArgb:Int, ?fgArgb:Int):Button
   {
     WinHxNative.setButtonColor(handle, bgArgb, fgArgb != null ? 1 : 0, fgArgb ?? 0);

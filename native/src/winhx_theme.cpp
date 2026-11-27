@@ -504,6 +504,7 @@ void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold) {
 void winhx_set_foreground(int id, unsigned int argb) {
   auto brush = makeBrush(argb);
   if (auto tb = getObj<TextBlock>(id)) { tb.Foreground(brush); return; }
+  if (auto ic = getObj<IconElement>(id)) { ic.Foreground(brush); return; }
   if (auto ctrl = getObj<Control>(id)) { ctrl.Foreground(brush); return; }
 }
 
@@ -594,6 +595,11 @@ void winhx_set_margin(int id, double l, double t, double r, double b) {
 }
 
 void winhx_set_size(int id, double w, double h) {
+  if (auto btn = getObj<Button>(id)) {
+    if (w >= 0) btn.MinWidth(w);
+    if (h >= 0) btn.MinHeight(h);
+    return;
+  }
   if (auto fe = getObj<FrameworkElement>(id)) {
     if (w >= 0) fe.Width(w);
     if (h >= 0) fe.Height(h);
