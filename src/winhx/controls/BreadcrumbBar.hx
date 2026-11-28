@@ -8,6 +8,8 @@ class BreadcrumbBar extends StackPanel
 {
   public var onItemClick:Null<Int->Void> = null;
   public var fontSize:Float;
+  public var fontFamily:String = "";
+  public var fontBold:Bool = true;
 
   final trailRow:StackPanel;
   final subtitleText:TextBlock;
@@ -57,7 +59,7 @@ class BreadcrumbBar extends StackPanel
           if (onItemClick != null) onItemClick(idx);
         });
         btn.setColor(0x00000000, 0xB8FFFFFF);
-        btn.setFont("", fontSize, true);
+        btn.setFont(fontFamily, fontSize, fontBold);
         btn.setAlignment(Left, Center);
         WinHxNative.setPadding(btn.handle, 2, 0, 2, 0);
         trailRow.add(btn);
@@ -65,7 +67,7 @@ class BreadcrumbBar extends StackPanel
       else
       {
         var current = new TextBlock(titles[i]);
-        current.setFont("", fontSize, true);
+        current.setFont(fontFamily, fontSize, fontBold);
         current.setForeground(0xFFFFFFFF);
         current.setAlignment(Left, Center);
         current.setMargin(2, 0, 0, 0);

@@ -552,6 +552,7 @@ void refreshThemePalette() {
   }
 }
 
+}
 
 using namespace winhx::internal;
 
