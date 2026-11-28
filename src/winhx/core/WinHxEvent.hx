@@ -13,4 +13,5 @@ enum abstract WinHxEvent(Int) from Int to Int
   var DropFile = 6;
   var SliderChanged = 7;
   var CheckBox = 8;
+  var NavBack = 9;
 }

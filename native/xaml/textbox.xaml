@@ -32,7 +32,7 @@
             <ObjectAnimationUsingKeyFrames Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Background">
               <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushFocused}"/>
             </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Height" To="2" Duration="0"/>
+            <DoubleAnimation Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Height" To="2" Duration="0" EnableDependentAnimation="True"/>
             <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
               <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlPlaceholderForegroundFocused}"/>
             </ObjectAnimationUsingKeyFrames>
@@ -95,13 +95,6 @@
             IsHitTestVisible="False"/>
     <ScrollViewer x:Name="ContentElement"
                   Grid.Column="0"
-                  HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
-                  HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                  VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
-                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
-                  IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
-                  IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
-                  IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
                   Margin="{TemplateBinding BorderThickness}"
                   Padding="{TemplateBinding Padding}"
                   Foreground="{TemplateBinding Foreground}"

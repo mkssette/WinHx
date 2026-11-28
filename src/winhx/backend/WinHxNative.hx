@@ -76,6 +76,15 @@ extern class WinHxNative
   @:native("winhx_nav_set_content")
   static function navSetContent(navId:Int, contentId:Int):Void;
 
+  @:native("winhx_nav_set_content_transition")
+  static function navSetContentTransition(navId:Int, contentId:Int, transitionType:Int):Void;
+
+  @:native("winhx_nav_set_back_button")
+  static function navSetBackButton(navId:Int, visibility:Int, enabled:Int):Void;
+
+  @:native("winhx_nav_set_header")
+  static function navSetHeader(navId:Int, headerId:Int):Void;
+
   @:native("winhx_nav_select_tag")
   static function navSelectTag(navId:Int, tag:ConstCharStar):Void;
 

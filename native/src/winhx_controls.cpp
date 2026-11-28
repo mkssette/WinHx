@@ -2,9 +2,64 @@
 
 using namespace winhx::internal;
 
+static std::unordered_map<int, ContentControl> g_navContentHosts;
+
+static void styleNavChromeButton(Control const& ctrl) {
+  if (!ctrl) return;
+  ctrl.RequestedTheme(ElementTheme::Dark);
+  auto fg = makeBrush(0xE8FFFFFF);
+  ctrl.Foreground(fg);
+  auto res = ctrl.Resources();
+  res.Insert(box_value(L"ButtonForeground"), fg);
+  res.Insert(box_value(L"ButtonForegroundPointerOver"), makeBrush(0xFFFFFFFF));
+  res.Insert(box_value(L"ButtonForegroundPressed"), makeBrush(0xD0FFFFFF));
+  res.Insert(box_value(L"NavigationViewButtonForeground"), fg);
+  res.Insert(box_value(L"NavigationViewButtonForegroundPointerOver"), makeBrush(0xFFFFFFFF));
+  res.Insert(box_value(L"NavigationViewBackButtonForeground"), fg);
+  if (auto cc = ctrl.try_as<ContentControl>()) {
+    applyForegroundRecursive(cc.Content(), fg);
+  }
+}
+
+static void walkNavVisualTree(DependencyObject const& root) {
+  if (!root) return;
+  int count = VisualTreeHelper::GetChildrenCount(root);
+  for (int i = 0; i < count; ++i) {
+    auto child = VisualTreeHelper::GetChild(root, i);
+    if (auto fe = child.try_as<FrameworkElement>()) {
+      hstring name = fe.Name();
+      if (name == L"TogglePaneButton" || name == L"NavigationViewBackButton") {
+        if (auto ctrl = fe.try_as<Control>()) styleNavChromeButton(ctrl);
+      } else if (name == L"PaneTitleTextBlock") {
+        if (auto tb = fe.try_as<TextBlock>()) {
+          tb.RequestedTheme(ElementTheme::Dark);
+          tb.Foreground(makeBrush(0xFFFFFFFF));
+        }
+      }
+    }
+    walkNavVisualTree(child);
+  }
+}
+
+namespace winhx::internal {
+void fixNavTemplateParts(NavigationView const& nav) {
+  if (!nav) return;
+  try {
+    nav.RequestedTheme(ElementTheme::Dark);
+    for (auto const& obj : nav.MenuItems()) {
+      if (auto item = obj.try_as<NavigationViewItem>()) {
+        item.RequestedTheme(ElementTheme::Dark);
+        item.Foreground(makeBrush(0xE8FFFFFF));
+      }
+    }
+    walkNavVisualTree(nav);
+  } catch (...) {}
+}
+} // namespace winhx::internal
+
 int winhx_create_nav_view() {
   NavigationView nav;
-  nav.RequestedTheme(ElementTheme::Dark);
+  guardDarkTheme(nav);
   nav.PaneDisplayMode(NavigationViewPaneDisplayMode::Left);
   nav.IsBackButtonVisible(NavigationViewBackButtonVisible::Collapsed);
   nav.IsSettingsVisible(false);
@@ -39,6 +94,12 @@ int winhx_create_nav_view() {
       }
     }
   });
+  nav.BackRequested([id](auto&&, NavigationViewBackRequestedEventArgs const&) {
+    emitEvent(id, WINHX_EVT_NAV_BACK);
+  });
+  nav.Loaded([id](auto&&, auto&&) {
+    if (auto n = getObj<NavigationView>(id)) fixNavTemplateParts(n);
+  });
   return id;
 }
 
@@ -55,6 +116,7 @@ static FontIcon makeWinFontIcon(const char* glyphUtf8, double size) {
 int winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8) {
   NavigationViewItem item;
   item.RequestedTheme(ElementTheme::Dark);
+  item.Foreground(makeBrush(0xE8FFFFFF));
   item.Tag(box_value(toHstr(tagUtf8)));
   item.Content(box_value(toHstr(labelUtf8)));
   return storeObj(item);
@@ -73,10 +135,86 @@ void winhx_nav_add_item(int navId, int itemId) {
 }
 
 void winhx_nav_set_content(int navId, int contentId) {
-  if (auto nav = getObj<NavigationView>(navId)) {
-    if (auto elem = getObj<UIElement>(contentId)) {
-      try { nav.Content(elem); } catch (...) {}
+  winhx_nav_set_content_transition(navId, contentId, 3);
+}
+
+void winhx_nav_set_content_transition(int navId, int contentId, int transitionType) {
+  auto nav = getObj<NavigationView>(navId);
+  auto elem = getObj<UIElement>(contentId);
+  if (!nav || !elem) return;
+  try {
+    if (auto fe = elem.try_as<FrameworkElement>()) {
+      guardDarkTheme(fe);
     }
+    if (transitionType == 0) {
+      auto it = g_navContentHosts.find(navId);
+      if (it != g_navContentHosts.end()) {
+        it->second.Content(nullptr);
+        g_navContentHosts.erase(it);
+      }
+      nav.Content(elem);
+      return;
+    }
+
+    auto it = g_navContentHosts.find(navId);
+    ContentControl host{ nullptr };
+    if (it != g_navContentHosts.end()) {
+      host = it->second;
+    } else {
+      host = ContentControl();
+      guardDarkTheme(host);
+      host.Foreground(makeBrush(0xFFFFFFFF));
+      host.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+      host.VerticalContentAlignment(VerticalAlignment::Stretch);
+      host.IsTabStop(false);
+      g_navContentHosts[navId] = host;
+    }
+
+    TransitionCollection transitions;
+    EntranceThemeTransition ett;
+    if (transitionType == 1) {
+      ett.FromHorizontalOffset(56.0);
+      ett.FromVerticalOffset(0.0);
+    } else if (transitionType == 2) {
+      ett.FromHorizontalOffset(-44.0);
+      ett.FromVerticalOffset(0.0);
+    } else {
+      ett.FromHorizontalOffset(0.0);
+      ett.FromVerticalOffset(28.0);
+    }
+    transitions.Append(ett);
+    host.ContentTransitions(transitions);
+
+    if (nav.Content() != host) nav.Content(host);
+    if (host.Content() != elem) host.Content(elem);
+  } catch (...) {}
+}
+
+void winhx_nav_set_back_button(int navId, int visibility, int enabled) {
+  auto nav = getObj<NavigationView>(navId);
+  if (!nav) return;
+  NavigationViewBackButtonVisible vis = NavigationViewBackButtonVisible::Collapsed;
+  if (visibility == 1) vis = NavigationViewBackButtonVisible::Visible;
+  else if (visibility == 2) vis = NavigationViewBackButtonVisible::Auto;
+  nav.IsBackButtonVisible(vis);
+  nav.IsBackEnabled(enabled != 0);
+  fixNavTemplateParts(nav);
+}
+
+void winhx_nav_set_header(int navId, int headerId) {
+  auto nav = getObj<NavigationView>(navId);
+  if (!nav) return;
+  if (headerId <= 0) {
+    nav.Header(nullptr);
+    nav.AlwaysShowHeader(false);
+    fixNavTemplateParts(nav);
+    return;
+  }
+  if (auto elem = getObj<UIElement>(headerId)) {
+    if (auto fe = elem.try_as<FrameworkElement>()) guardDarkTheme(fe);
+    nav.Header(elem);
+    nav.AlwaysShowHeader(true);
+    fixNavTemplateParts(nav);
   }
 }
 
@@ -102,11 +240,13 @@ void winhx_nav_set_pane_width(int navId, double width) {
 
 int winhx_create_grid() {
   Grid g;
+  g.RequestedTheme(ElementTheme::Dark);
   return storeObj(g);
 }
 
 int winhx_create_stack(int vertical, double spacing) {
   StackPanel sp;
+  sp.RequestedTheme(ElementTheme::Dark);
   sp.Orientation(vertical ? Orientation::Vertical : Orientation::Horizontal);
   try { sp.Spacing(spacing); } catch (...) {}
   return storeObj(sp);
@@ -114,6 +254,7 @@ int winhx_create_stack(int vertical, double spacing) {
 
 int winhx_create_border() {
   Border b;
+  b.RequestedTheme(ElementTheme::Dark);
   return storeObj(b);
 }
 
@@ -179,6 +320,25 @@ int winhx_create_text_box(const char* textUtf8, const char* placeholderUtf8, int
   tb.IsReadOnly(readOnly != 0);
   tb.TextWrapping(multiline ? TextWrapping::Wrap : TextWrapping::NoWrap);
   if (multiline) ScrollViewer::SetVerticalScrollBarVisibility(tb, ScrollBarVisibility::Auto);
+  try {
+    AccentPalette pal = queryUserAccentPalette();
+    auto res = tb.Resources();
+    res.Insert(box_value(L"TextControlBackground"), makeBrush(0x10FFFFFF));
+    res.Insert(box_value(L"TextControlBackgroundPointerOver"), makeBrush(0x18FFFFFF));
+    res.Insert(box_value(L"TextControlBackgroundFocused"), makeBrush(0xE614141A));
+    res.Insert(box_value(L"TextControlBackgroundDisabled"), makeBrush(0x08FFFFFF));
+    res.Insert(box_value(L"TextControlForeground"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"TextControlForegroundPointerOver"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"TextControlForegroundFocused"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"TextControlForegroundDisabled"), makeBrush(0x66FFFFFF));
+    res.Insert(box_value(L"TextControlBorderBrush"), makeBrush(0x24FFFFFF));
+    res.Insert(box_value(L"TextControlBorderBrushPointerOver"), makeBrush(0x38FFFFFF));
+    res.Insert(box_value(L"TextControlBorderBrushFocused"), makeBrush(pal.light2));
+    res.Insert(box_value(L"TextControlBorderBrushDisabled"), makeBrush(0x14FFFFFF));
+    res.Insert(box_value(L"TextControlBottomLine"), makeBrush(0x72FFFFFF));
+    res.Insert(box_value(L"SystemControlForegroundChromeBlackHighBrush"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"SystemControlBackgroundChromeWhiteBrush"), makeBrush(0xE614141A));
+  } catch (...) {}
   applyWin11TextBoxTemplate(tb);
   int id = storeObj(tb);
   tb.TextChanged([id](auto&&, auto&&) {
@@ -206,9 +366,28 @@ int winhx_create_button(const char* textUtf8, int accent) {
     res.Insert(box_value(L"ButtonBackground"), makeBrush(0xFFD13438));
     res.Insert(box_value(L"ButtonBackgroundPointerOver"), makeBrush(0xFFE04B4F));
     res.Insert(box_value(L"ButtonBackgroundPressed"), makeBrush(0xFFB0262A));
+    res.Insert(box_value(L"ButtonBackgroundDisabled"), makeBrush(0x55D13438));
     res.Insert(box_value(L"ButtonForeground"), makeBrush(0xFFFFFFFF));
     res.Insert(box_value(L"ButtonForegroundPointerOver"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"ButtonForegroundDisabled"), makeBrush(0x88FFFFFF));
     res.Insert(box_value(L"ButtonBorderBrush"), makeBrush(0x28FFFFFF));
+  } else {
+    auto res = btn.Resources();
+    btn.Background(makeBrush(0x12FFFFFF));
+    btn.Foreground(makeBrush(0xFFFFFFFF));
+    btn.BorderBrush(makeBrush(0x22FFFFFF));
+    res.Insert(box_value(L"ButtonBackground"), makeBrush(0x12FFFFFF));
+    res.Insert(box_value(L"ButtonBackgroundPointerOver"), makeBrush(0x1BFFFFFF));
+    res.Insert(box_value(L"ButtonBackgroundPressed"), makeBrush(0x0CFFFFFF));
+    res.Insert(box_value(L"ButtonBackgroundDisabled"), makeBrush(0x08FFFFFF));
+    res.Insert(box_value(L"ButtonForeground"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"ButtonForegroundPointerOver"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"ButtonForegroundPressed"), makeBrush(0xD0FFFFFF));
+    res.Insert(box_value(L"ButtonForegroundDisabled"), makeBrush(0x5DFFFFFF));
+    res.Insert(box_value(L"ButtonBorderBrush"), makeBrush(0x22FFFFFF));
+    res.Insert(box_value(L"ButtonBorderBrushPointerOver"), makeBrush(0x36FFFFFF));
+    res.Insert(box_value(L"ButtonBorderBrushPressed"), makeBrush(0x18FFFFFF));
+    res.Insert(box_value(L"ButtonBorderBrushDisabled"), makeBrush(0x14FFFFFF));
   }
   int id = storeObj(btn);
   if (accent == 1) g_accentButtons.push_back(id);
@@ -251,8 +430,27 @@ int winhx_create_checkbox(const char* labelUtf8, int checked) {
 int winhx_create_combo() {
   ComboBox cb;
   cb.RequestedTheme(ElementTheme::Dark);
+  cb.Background(makeBrush(0x12FFFFFF));
+  cb.BorderBrush(makeBrush(0x22FFFFFF));
+  cb.BorderThickness(Thickness{ 1, 1, 1, 1 });
   cb.Foreground(makeBrush(0xFFFFFFFF));
   safeCornerRadius(cb, 4);
+  try {
+    AccentPalette pal = queryUserAccentPalette();
+    auto res = cb.Resources();
+    res.Insert(box_value(L"ComboBoxBackground"), makeBrush(0x12FFFFFF));
+    res.Insert(box_value(L"ComboBoxBackgroundPointerOver"), makeBrush(0x1BFFFFFF));
+    res.Insert(box_value(L"ComboBoxBackgroundPressed"), makeBrush(0x0CFFFFFF));
+    res.Insert(box_value(L"ComboBoxBackgroundFocused"), makeBrush(0x18FFFFFF));
+    res.Insert(box_value(L"ComboBoxBackgroundDisabled"), makeBrush(0x08FFFFFF));
+    res.Insert(box_value(L"ComboBoxBorderBrush"), makeBrush(0x22FFFFFF));
+    res.Insert(box_value(L"ComboBoxBorderBrushPointerOver"), makeBrush(0x36FFFFFF));
+    res.Insert(box_value(L"ComboBoxBorderBrushFocused"), makeBrush(pal.light2));
+    res.Insert(box_value(L"ComboBoxBorderBrushDisabled"), makeBrush(0x14FFFFFF));
+    res.Insert(box_value(L"ComboBoxForeground"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"ComboBoxForegroundFocused"), makeBrush(0xFFFFFFFF));
+    res.Insert(box_value(L"ComboBoxForegroundDisabled"), makeBrush(0x66FFFFFF));
+  } catch (...) {}
   int id = storeObj(cb);
   cb.SelectionChanged([id](auto&&, auto&&) {
     if (auto c = getObj<ComboBox>(id)) emitEvent(id, WINHX_EVT_COMBO_CHANGED, std::to_string(c.SelectedIndex()));

@@ -26,6 +26,7 @@
 #include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 #include <winrt/Windows.UI.Xaml.Markup.h>
@@ -48,6 +49,7 @@ using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
 using namespace Windows::UI::Xaml::Controls::Primitives;
 using namespace Windows::UI::Xaml::Media;
+using namespace Windows::UI::Xaml::Media::Animation;
 using namespace Windows::UI::Xaml::Shapes;
 using namespace Windows::UI::Xaml::Markup;
 using namespace Windows::UI::Xaml::Hosting;
@@ -108,6 +110,8 @@ Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackd
 void emitEvent(int id, int type, const std::string& payload = "");
 void applyWindowBackdrop(HWND hwnd, int mode);
 void applyWin11ThemeResources(FrameworkElement const& fe);
+void guardDarkTheme(FrameworkElement const& fe);
+void fixNavTemplateParts(NavigationView const& nav);
 void applyWin11SliderTemplate(Slider const& sl);
 void applyWin11ProgressTemplate(ProgressBar const& pb);
 void applyWin11CheckBoxTemplate(CheckBox const& cb);

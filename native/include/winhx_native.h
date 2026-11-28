@@ -14,7 +14,8 @@ enum WinHxEventType {
   WINHX_EVT_NAV_CHANGED = 5,
   WINHX_EVT_DROP_FILE = 6,
   WINHX_EVT_SLIDER_CHANGED = 7,
-  WINHX_EVT_CHECKBOX = 8
+  WINHX_EVT_CHECKBOX = 8,
+  WINHX_EVT_NAV_BACK = 9
 };
 
 void winhx_init(WinHxEventCallback cb);
@@ -41,6 +42,9 @@ int  winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8);
 void winhx_nav_item_set_icon(int itemId, const char* glyphUtf8);
 void winhx_nav_add_item(int navId, int itemId);
 void winhx_nav_set_content(int navId, int contentId);
+void winhx_nav_set_content_transition(int navId, int contentId, int transitionType);
+void winhx_nav_set_back_button(int navId, int visibility, int enabled);
+void winhx_nav_set_header(int navId, int headerId);
 void winhx_nav_select_tag(int navId, const char* tagUtf8);
 void winhx_nav_set_pane_width(int navId, double width);
 

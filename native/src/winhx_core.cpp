@@ -99,10 +99,15 @@ void emitEvent(int id, int type, const std::string& payload) {
 
 static void restoreXamlVisualState(HWND hwnd) {
   applyWindowBackdrop(hwnd, g_backdropMode);
-  if (!g_rootElem) return;
-  g_rootElem.RequestedTheme(ElementTheme::Dark);
-  g_rootElem.InvalidateMeasure();
-  g_rootElem.InvalidateArrange();
+  if (g_rootElem) {
+    guardDarkTheme(g_rootElem);
+    applyWin11ThemeResources(g_rootElem);
+    g_rootElem.InvalidateMeasure();
+    g_rootElem.InvalidateArrange();
+  }
+  if (g_navHandle > 0) {
+    if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
+  }
 }
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -197,6 +202,9 @@ void winhx_init(WinHxEventCallback cb) {
   }
   try {
     g_xamlManager = WindowsXamlManager::InitializeForCurrentThread();
+    if (auto app = Application::Current()) {
+      try { app.RequestedTheme(ApplicationTheme::Dark); } catch (...) {}
+    }
   } catch (winrt::hresult_error const& e) {
     wchar_t buf[512];
     wsprintfW(buf, L"Failed to initialize Windows XAML Islands runtime (Build %d, HRESULT 0x%08X).\n%s", build, (unsigned int)e.code(), e.message().c_str());
@@ -262,11 +270,12 @@ void winhx_set_root(int controlId) {
     try {
       if (auto fe = elem.try_as<FrameworkElement>()) {
         g_rootElem = fe;
-        fe.RequestedTheme(ElementTheme::Dark);
+        guardDarkTheme(fe);
         applyWin11ThemeResources(fe);
       }
       g_xamlSource.Content(elem);
       if (g_navHandle > 0) {
+        if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
         winhx_set_window_backdrop(g_backdropMode);
       } else {
         bool hasBg = false;

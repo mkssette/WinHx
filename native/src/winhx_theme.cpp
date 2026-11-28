@@ -75,17 +75,37 @@ static void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int 
   try {
     auto res = btn.Resources();
     auto fgBrush = makeBrush(fg);
+    bool transparentBg = ((bg >> 24) & 0xFF) == 0;
     btn.Background(makeBrush(bg));
     btn.Foreground(fgBrush);
-    btn.BorderBrush(makeBrush(0x28FFFFFF));
-    setResBrush(res, L"ButtonBackground", bg);
-    setResBrush(res, L"ButtonBackgroundPointerOver", over);
-    setResBrush(res, L"ButtonBackgroundPressed", pressed);
-    setResBrush(res, L"ButtonForeground", fg);
-    setResBrush(res, L"ButtonForegroundPointerOver", fg);
-    setResBrush(res, L"ButtonForegroundPressed", fg);
-    setResBrush(res, L"ButtonBorderBrush", 0x30FFFFFF);
-    setResBrush(res, L"ButtonBorderBrushPointerOver", 0x44FFFFFF);
+    if (transparentBg) {
+      btn.BorderThickness(Thickness{ 0, 0, 0, 0 });
+      btn.BorderBrush(makeBrush(0x00000000));
+      setResBrush(res, L"ButtonBackground", 0x00000000);
+      setResBrush(res, L"ButtonBackgroundPointerOver", 0x10FFFFFF);
+      setResBrush(res, L"ButtonBackgroundPressed", 0x08FFFFFF);
+      setResBrush(res, L"ButtonForeground", fg);
+      setResBrush(res, L"ButtonForegroundPointerOver", 0xFFFFFFFF);
+      setResBrush(res, L"ButtonForegroundPressed", 0x99FFFFFF);
+      setResBrush(res, L"ButtonBorderBrush", 0x00000000);
+      setResBrush(res, L"ButtonBorderBrushPointerOver", 0x00000000);
+      setResBrush(res, L"ButtonBorderBrushPressed", 0x00000000);
+    } else {
+      unsigned int disabledBg = (0x55u << 24) | (bg & 0x00FFFFFFu);
+      unsigned int disabledFg = (0x88u << 24) | (fg & 0x00FFFFFFu);
+      btn.BorderBrush(makeBrush(0x28FFFFFF));
+      setResBrush(res, L"ButtonBackground", bg);
+      setResBrush(res, L"ButtonBackgroundPointerOver", over);
+      setResBrush(res, L"ButtonBackgroundPressed", pressed);
+      setResBrush(res, L"ButtonBackgroundDisabled", disabledBg);
+      setResBrush(res, L"ButtonForeground", fg);
+      setResBrush(res, L"ButtonForegroundPointerOver", fg);
+      setResBrush(res, L"ButtonForegroundPressed", fg);
+      setResBrush(res, L"ButtonForegroundDisabled", disabledFg);
+      setResBrush(res, L"ButtonBorderBrush", 0x30FFFFFF);
+      setResBrush(res, L"ButtonBorderBrushPointerOver", 0x44FFFFFF);
+      setResBrush(res, L"ButtonBorderBrushDisabled", 0x18FFFFFF);
+    }
     applyForegroundRecursive(btn.Content(), fgBrush);
   } catch (...) {}
 }
@@ -213,6 +233,21 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
     res.Insert(box_value(L"SystemAccentColorLight3"), box_value(argbColor(pal.light3)));
     res.Insert(box_value(L"SystemAccentColorDark1"), box_value(argbColor(pal.dark1)));
     res.Insert(box_value(L"SystemAccentColorDark2"), box_value(argbColor(pal.dark2)));
+
+    res.Insert(box_value(L"SystemBaseHighColor"), box_value(argbColor(0xFFFFFFFF)));
+    res.Insert(box_value(L"SystemBaseMediumHighColor"), box_value(argbColor(0xCCFFFFFF)));
+    res.Insert(box_value(L"SystemBaseMediumColor"), box_value(argbColor(0x99FFFFFF)));
+    res.Insert(box_value(L"SystemBaseMediumLowColor"), box_value(argbColor(0x66FFFFFF)));
+    res.Insert(box_value(L"SystemBaseLowColor"), box_value(argbColor(0x33FFFFFF)));
+    res.Insert(box_value(L"SystemAltHighColor"), box_value(argbColor(0xFF000000)));
+    res.Insert(box_value(L"SystemAltMediumHighColor"), box_value(argbColor(0xCC000000)));
+    res.Insert(box_value(L"SystemAltMediumColor"), box_value(argbColor(0x99000000)));
+    res.Insert(box_value(L"SystemAltMediumLowColor"), box_value(argbColor(0x66000000)));
+    res.Insert(box_value(L"SystemAltLowColor"), box_value(argbColor(0x33000000)));
+    res.Insert(box_value(L"SystemChromeMediumColor"), box_value(argbColor(0xFF1F1F26)));
+    res.Insert(box_value(L"SystemChromeLowColor"), box_value(argbColor(0xFF17171D)));
+    res.Insert(box_value(L"SystemListLowColor"), box_value(argbColor(0x19FFFFFF)));
+    res.Insert(box_value(L"SystemListMediumColor"), box_value(argbColor(0x33FFFFFF)));
   } catch (...) {}
 
   setBrush(L"DefaultTextForegroundThemeBrush", 0xFFFFFFFF);
@@ -251,6 +286,8 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"TextControlBackgroundPointerOver", 0x18FFFFFF);
   setBrush(L"TextControlBackgroundFocused", 0xE614141A);
   setBrush(L"TextControlBackgroundDisabled", 0x08FFFFFF);
+  setBrush(L"SystemControlBackgroundChromeWhiteBrush", 0xE614141A);
+  setBrush(L"SystemControlForegroundChromeBlackHighBrush", 0xFFFFFFFF);
   setBrush(L"TextControlBorderBrush", 0x24FFFFFF);
   setBrush(L"TextControlBorderBrushPointerOver", 0x38FFFFFF);
   setBrush(L"TextControlBorderBrushFocused", pal.light2);
@@ -274,9 +311,11 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"ComboBoxBackgroundPointerOver", 0x1BFFFFFF);
   setBrush(L"ComboBoxBackgroundPressed", 0x0CFFFFFF);
   setBrush(L"ComboBoxBackgroundFocused", 0x18FFFFFF);
+  setBrush(L"ComboBoxBackgroundDisabled", 0x08FFFFFF);
   setBrush(L"ComboBoxBorderBrush", 0x22FFFFFF);
   setBrush(L"ComboBoxBorderBrushPointerOver", 0x36FFFFFF);
   setBrush(L"ComboBoxBorderBrushFocused", pal.light2);
+  setBrush(L"ComboBoxBorderBrushDisabled", 0x14FFFFFF);
   setBrush(L"ComboBoxDropDownBackground", 0xFF2B2B33);
   setBrush(L"ComboBoxDropDownBorderBrush", 0x28FFFFFF);
   setBrush(L"ComboBoxItemForeground", 0xFFFFFFFF);
@@ -297,7 +336,19 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"NavigationViewButtonForegroundPointerOver", 0xFFFFFFFF);
   setBrush(L"NavigationViewButtonForegroundPressed", 0xD0FFFFFF);
   setBrush(L"NavigationViewButtonForegroundDisabled", 0x66FFFFFF);
+  setBrush(L"NavigationViewButtonBackground", 0x00000000);
+  setBrush(L"NavigationViewButtonBackgroundPointerOver", 0x10FFFFFF);
+  setBrush(L"NavigationViewButtonBackgroundPressed", 0x08FFFFFF);
   setBrush(L"NavigationViewBackButtonForeground", 0xE8FFFFFF);
+  setBrush(L"NavigationViewBackButtonBackground", 0x00000000);
+  setBrush(L"NavigationViewBackButtonBackgroundPointerOver", 0x10FFFFFF);
+  setBrush(L"NavigationViewBackButtonBackgroundPressed", 0x08FFFFFF);
+  setBrush(L"PaneToggleButtonForeground", 0xE8FFFFFF);
+  setBrush(L"PaneToggleButtonForegroundPointerOver", 0xFFFFFFFF);
+  setBrush(L"PaneToggleButtonForegroundPressed", 0xD0FFFFFF);
+  setBrush(L"AppBarButtonForeground", 0xE8FFFFFF);
+  setBrush(L"AppBarButtonForegroundPointerOver", 0xFFFFFFFF);
+  setBrush(L"AppBarButtonForegroundPressed", 0xD0FFFFFF);
   setBrush(L"NavigationViewItemForeground", 0xE8FFFFFF);
   setBrush(L"NavigationViewItemForegroundPointerOver", 0xFFFFFFFF);
   setBrush(L"NavigationViewItemForegroundPressed", 0xFFFFFFFF);
@@ -437,12 +488,49 @@ static ResourceDictionary getOrCreateThemeDict(ResourceDictionary const& rootRes
   return dict;
 }
 
+static void ensureMergedDarkDict(ResourceDictionary const& res, AccentPalette const& pal) {
+  auto merged = res.MergedDictionaries();
+  auto marker = box_value(L"__WinHxDarkOverrides");
+  for (auto const& d : merged) {
+    if (d && d.HasKey(marker)) {
+      populateThemeDictionary(d, pal);
+      return;
+    }
+  }
+  ResourceDictionary dict;
+  dict.Insert(marker, box_value(true));
+  populateThemeDictionary(dict, pal);
+  merged.Append(dict);
+}
+
 static void applyThemeToResourceDict(ResourceDictionary const& res, AccentPalette const& pal) {
   if (!res) return;
   populateThemeDictionary(res, pal);
   populateThemeDictionary(getOrCreateThemeDict(res, L"Dark"), pal);
   populateThemeDictionary(getOrCreateThemeDict(res, L"Light"), pal);
   populateThemeDictionary(getOrCreateThemeDict(res, L"Default"), pal);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"HighContrast"), pal);
+  ensureMergedDarkDict(res, pal);
+}
+
+void guardDarkTheme(FrameworkElement const& fe) {
+  if (!fe) return;
+  try {
+    fe.RequestedTheme(ElementTheme::Dark);
+    static std::unordered_set<void*> s_guarded;
+    void* key = winrt::get_abi(fe);
+    if (!s_guarded.insert(key).second) return;
+
+    fe.ActualThemeChanged([](FrameworkElement const& sender, IInspectable const&) {
+      if (sender.ActualTheme() != ElementTheme::Dark) {
+        sender.RequestedTheme(ElementTheme::Dark);
+        if (g_rootElem) applyWin11ThemeResources(g_rootElem);
+      }
+      if (g_navHandle > 0) {
+        if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
+      }
+    });
+  } catch (...) {}
 }
 
 void applyWin11ThemeResources(FrameworkElement const& fe) {
@@ -464,7 +552,6 @@ void refreshThemePalette() {
   }
 }
 
-} // namespace winhx::internal
 
 using namespace winhx::internal;
 
@@ -531,17 +618,17 @@ void winhx_set_default_font(const char* fontFamilyOrPathUtf8, double size) {
 
 void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold) {
   std::string resolved = resolveFontFamily(fontFamilyUtf8);
-  FontFamily ff(toHstr(resolved.c_str()));
+  FontFamily ff = resolved.empty() ? FontFamily{ nullptr } : FontFamily(toHstr(resolved.c_str()));
   FontWeight fw = bold ? FontWeights::SemiBold() : FontWeights::Normal();
-  g_customFontIds.insert(id);
+  if (!resolved.empty()) g_customFontIds.insert(id);
   if (auto tb = getObj<TextBlock>(id)) {
-    if (!resolved.empty()) tb.FontFamily(ff);
+    if (ff) tb.FontFamily(ff);
     if (size > 0) tb.FontSize(size);
     tb.FontWeight(fw);
     return;
   }
   if (auto ctrl = getObj<Control>(id)) {
-    if (!resolved.empty()) ctrl.FontFamily(ff);
+    if (ff) ctrl.FontFamily(ff);
     if (size > 0) ctrl.FontSize(size);
     ctrl.FontWeight(fw);
   }
