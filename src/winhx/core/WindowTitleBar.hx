@@ -1,7 +1,7 @@
 package winhx.core;
 
-enum WindowTitleBar
+enum abstract WindowTitleBar(Int) from Int to Int
 {
-  Classic;
-  Modern;
+  var Classic = 0;
+  var Modern = 1;
 }

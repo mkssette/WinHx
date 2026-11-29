@@ -72,13 +72,13 @@ class WinHx
     windowId = WinHxNative.createWindow(title, width, height, dark ? 1 : 0);
     if (!resizable) WinHxNative.setWindowResizable(0);
     if (!maximizable) WinHxNative.setWindowMaximizable(0);
-    if (titleBar == Modern) WinHxNative.setExtendTitleBar(1);
+    if (titleBar == Modern) WinHxNative.setExtendTitleBar(Modern);
     return windowId;
   }
 
   public static function setTitleBar(style:WindowTitleBar):Void
   {
-    WinHxNative.setExtendTitleBar(style == Modern ? 1 : 0);
+    WinHxNative.setExtendTitleBar(style);
   }
 
   public static function setBackdrop(mode:WindowBackdrop):Void
