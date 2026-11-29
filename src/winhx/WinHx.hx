@@ -11,6 +11,7 @@ import winhx.core.RgbaImage;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 import winhx.core.WindowBackdrop;
+import winhx.core.WindowTitleBar;
 
 /**
  * Core WinHx application host, WinUI XAML Islands event dispatcher, native dialogs, and GDI+ PNG I/O.
@@ -64,14 +65,20 @@ class WinHx
     return WinHxNative.isSystemDark() != 0;
   }
 
-  public static function initWindow(title:String, width:Int = 1280, height:Int = 760, ?darkMica:Bool, resizable:Bool = true, maximizable:Bool = true):Int
+  public static function initWindow(title:String, width:Int = 1280, height:Int = 760, ?darkMica:Bool, resizable:Bool = true, maximizable:Bool = true, titleBar:WindowTitleBar = Classic):Int
   {
     WinHxNative.init(Callable.fromStaticFunction(dispatchNative));
     var dark:Bool = darkMica ?? isSystemDark();
     windowId = WinHxNative.createWindow(title, width, height, dark ? 1 : 0);
     if (!resizable) WinHxNative.setWindowResizable(0);
     if (!maximizable) WinHxNative.setWindowMaximizable(0);
+    if (titleBar == Modern) WinHxNative.setExtendTitleBar(1);
     return windowId;
+  }
+
+  public static function setTitleBar(style:WindowTitleBar):Void
+  {
+    WinHxNative.setExtendTitleBar(style == Modern ? 1 : 0);
   }
 
   public static function setBackdrop(mode:WindowBackdrop):Void

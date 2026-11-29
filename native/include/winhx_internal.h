@@ -18,6 +18,7 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.h>
+#include <winrt/Windows.UI.Input.h>
 #include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/Windows.UI.Text.h>
 #include <winrt/Windows.UI.Xaml.h>
@@ -48,6 +49,7 @@ using namespace Windows::UI::Text;
 using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
 using namespace Windows::UI::Xaml::Controls::Primitives;
+using namespace Windows::UI::Xaml::Input;
 using namespace Windows::UI::Xaml::Media;
 using namespace Windows::UI::Xaml::Media::Animation;
 using namespace Windows::UI::Xaml::Shapes;
@@ -62,6 +64,8 @@ extern FrameworkElement g_rootElem;
 extern int g_rootHandle;
 extern int g_backdropMode;
 extern int g_navHandle;
+extern bool g_extendTitleBar;
+extern bool g_navBackVisible;
 extern std::vector<int> g_accentButtons;
 extern std::unordered_map<int, IInspectable> g_objects;
 extern std::unordered_set<int> g_customFontIds;
@@ -112,10 +116,16 @@ void applyWindowBackdrop(HWND hwnd, int mode);
 void applyWin11ThemeResources(FrameworkElement const& fe);
 void guardDarkTheme(FrameworkElement const& fe);
 void fixNavTemplateParts(NavigationView const& nav);
+void updateNavTitleBarLayout();
+void refreshTitleBarDragBounds();
+void invalidateVisualHost();
+FontIcon makeWinFontIcon(const char* glyphUtf8, double size);
+Imaging::WriteableBitmap loadEmbeddedPngImage(int resId);
 void applyWin11SliderTemplate(Slider const& sl);
 void applyWin11ProgressTemplate(ProgressBar const& pb);
 void applyWin11CheckBoxTemplate(CheckBox const& cb);
 void applyWin11TextBoxTemplate(TextBox const& tb);
+void applyWin11ComboBoxStyle(ComboBox const& cb);
 std::string resolveFontFamily(const char* fontSpecUtf8);
 void applyDefaultFont(IInspectable const& obj);
 

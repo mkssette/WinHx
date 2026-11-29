@@ -37,6 +37,9 @@ extern class WinHxNative
   @:native("winhx_set_window_maximizable")
   static function setWindowMaximizable(maximizable:Int):Void;
 
+  @:native("winhx_set_extend_title_bar")
+  static function setExtendTitleBar(extend:Int):Void;
+
   @:native("winhx_set_root")
   static function setRoot(id:Int):Void;
 

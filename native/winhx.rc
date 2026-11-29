@@ -1,5 +1,9 @@
+1 ICON "../assets/icons/winhx-icon-flat.ico"
+
 101 RCDATA "xaml/slider.xaml"
 102 RCDATA "xaml/progress_bar.xaml"
 103 RCDATA "xaml/checkbox.xaml"
 104 RCDATA "xaml/textbox.xaml"
 105 RCDATA "xaml/scrollbar.xaml"
+106 RCDATA "xaml/combobox_item.xaml"
+107 RCDATA "../assets/png/flat/icon-32.png"

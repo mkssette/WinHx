@@ -2,24 +2,29 @@ package;
 
 import winhx.WinHx;
 import winhx.controls.*;
+import winhx.core.NavPage;
 import winhx.core.Widget;
 import winhx.layout.*;
 
 class Main
 {
+  static var nav:NavView;
+
   public static function main():Void
   {
-    WinHx.initWindow("WinHx Demo", 980, 660, true, true, true);
-    WinHx.setWindowLimits(680, 480, 0, 0);
+    WinHx.initWindow("WinHx Demo", 1040, 720, true, true, true, Modern);
+    WinHx.setWindowLimits(720, 520, 0, 0);
 
-    var nav = new NavView();
+    nav = new NavView();
     nav.addItem("controls", "Controls", WinSymbol.Settings);
+    nav.addItem("subpages", "Subpages", WinSymbol.OpenInNewWindow);
     nav.addItem("icons", "Icons & Window", WinSymbol.FavoriteStarFill);
     nav.addItem("colors", "Color Picker", WinSymbol.Color);
-    nav.addItem("dialogs", "Dialogs & Drop", WinSymbol.Folder);
-    nav.addItem("canvas", "Canvas", WinSymbol.Pictures);
+    nav.addItem("dialogs", "Dialogs & Media", WinSymbol.Folder);
+    nav.addItem("canvas", "Canvas & Grid", WinSymbol.Pictures);
 
     var pageControls = buildControlsPage();
+    var pageSubpages = buildSubpagesRoot();
     var pageIcons = buildIconsWindowPage();
     var pageColors = buildColorPickerPage();
     var pageDialogs = buildDialogsPage();
@@ -29,11 +34,18 @@ class Main
     {
       switch (tag)
       {
-        case "controls": nav.setContent(pageControls);
-        case "icons": nav.setContent(pageIcons);
-        case "colors": nav.setContent(pageColors);
-        case "dialogs": nav.setContent(pageDialogs);
-        case "canvas": nav.setContent(pageCanvas);
+        case "controls":
+          nav.setRootPage("WinHx Controls", pageControls, "Inputs, toggles, backdrops, sliders and default font", tag);
+        case "subpages":
+          nav.setRootPage("Subpages & Breadcrumbs", pageSubpages, "Navigation stack, transitions, Back button and BreadcrumbBar", tag);
+        case "icons":
+          nav.setRootPage("Icons & Window", pageIcons, "WinSymbol Fluent icons, resize flags and window limits", tag);
+        case "colors":
+          nav.setRootPage("Color Picker", pageColors, "RGBA mixer and custom button tinting", tag);
+        case "dialogs":
+          nav.setRootPage("Dialogs & Media", pageDialogs, "Native file pickers, clipboard, drag-and-drop and background image", tag);
+        case "canvas":
+          nav.setRootPage("Canvas & Grid", pageCanvas, "Vector rectangles on Canvas and responsive Grid cells", tag);
         default:
       }
     };
@@ -43,16 +55,11 @@ class Main
     WinHx.run();
   }
 
-  static function makePage(title:String):{sv:ScrollViewer, root:StackPanel}
+  static function makePage():{sv:ScrollViewer, root:StackPanel}
   {
     var sv = new ScrollViewer();
     var root = new StackPanel(true, 10.0);
-    root.setMargin(24, 18, 24, 24);
-
-    var header = new TextBlock(title);
-    header.setFont("Segoe UI", 26, true);
-    root.add(header);
-
+    root.setMargin(24, 8, 24, 24);
     sv.setContent(root);
     return {sv: sv, root: root};
   }
@@ -75,19 +82,36 @@ class Main
     return {card: card, body: body};
   }
 
+  static function accentInkColor(argb:Int):Int
+  {
+    var r:Int = (argb >>> 16) & 0xFF;
+    var g:Int = (argb >>> 8) & 0xFF;
+    var b:Int = argb & 0xFF;
+    var lum:Float = 0.299 * r + 0.587 * g + 0.114 * b;
+    return lum > 145.0 ? 0xFF0A131A : 0xFFFFFFFF;
+  }
+
   static function makeIconButton(sym:WinSymbol, label:String, ?onClick:Void->Void, kind:ButtonKind = Standard):Button
   {
     var btn = new Button("", onClick, kind);
     var content = new StackPanel(false, 6.0);
-    content.add(new Icon(sym, 14)).add(new TextBlock(label));
+    var icon = new Icon(sym, 14);
+    icon.setAlignment(Left, Center);
+    var text = new TextBlock(label);
+    text.setAlignment(Left, Center);
+    if (kind == Accent)
+    {
+      text.setForeground(accentInkColor(WinHx.getAccentColor(2)));
+    }
+    content.add(icon).add(text);
     return btn.setContent(content);
   }
 
   static function buildControlsPage():ScrollViewer
   {
-    var page = makePage("WinHx Controls");
-
+    var page = makePage();
     var c1 = makeCard("Inputs, Sliders & Backdrop");
+
     var input = new TextBox("", "Type something here...", false, false);
     var sysInfo = '${WinHx.isWindows11() ? "Windows 11" : "Windows 10"} (Build ${WinHx.getWindowsBuild()}) | Mica: ${WinHx.supportsMica() ? "Supported" : "Acrylic Fallback"}';
     var status = new TextBlock(sysInfo);
@@ -168,13 +192,98 @@ class Main
     return page.sv;
   }
 
+  static function buildSubpagesRoot():ScrollViewer
+  {
+    var page = makePage();
+    var c1 = makeCard("Subpage Navigation & Transitions");
+
+    var transitionMode:NavTransition = NavTransition.DrillIn;
+    var eventLog = new TextBox("Navigate into subpages or click Breadcrumb items above.", "", true, true);
+    eventLog.setHeight(150);
+    eventLog.setBackground(0xE614141A);
+
+    var appendLog = (msg:String) ->
+    {
+      eventLog.text += '\n$msg';
+    };
+
+    nav.onNavigated = (p:NavPage) ->
+    {
+      appendLog('[onNavigated] "${p.title}" (depth=${nav.depth}, canGoBack=${nav.canGoBack})');
+    };
+
+    var transCombo = new ComboBox(["DrillIn (Slide Right)", "Entrance (Slide Up)", "None (Instant)"], 0, (idx, _) ->
+    {
+      transitionMode = switch (idx)
+      {
+        case 0: NavTransition.DrillIn;
+        case 1: NavTransition.Entrance;
+        default: NavTransition.None;
+      };
+    });
+
+    var backVisCombo = new ComboBox(["Back Button: Auto", "Back Button: Visible", "Back Button: Collapsed"], 0, (idx, _) ->
+    {
+      nav.backButtonMode = switch (idx)
+      {
+        case 0: NavBackVisibility.Auto;
+        case 1: NavBackVisibility.Visible;
+        default: NavBackVisibility.Collapsed;
+      };
+      nav.setBackButton(nav.backButtonMode, nav.canGoBack);
+    });
+
+    var breadcrumbToggle = new ToggleSwitch("Auto BreadcrumbBar Header", true, on ->
+    {
+      nav.autoBreadcrumb = on;
+    });
+
+    function pushLevel(level:Int):Void
+    {
+      var sub = makePage();
+      var card = makeCard('Nested Subpage Level $level');
+      var desc = new TextBlock('This is subpage level $level. Click any parent segment in the BreadcrumbBar or the top-left Back button.');
+      desc.setForeground(0xFFB8B8C4);
+
+      var actions = new StackPanel(false, 8.0);
+      actions.add(makeIconButton(WinSymbol.Forward, 'Push Level ${level + 1}', () -> pushLevel(level + 1), Accent));
+      actions.add(makeIconButton(WinSymbol.Back, "Go Back", () -> nav.goBack()));
+      actions.add(makeIconButton(WinSymbol.Home, "Pop to Root", () -> nav.popToRoot(), Danger));
+
+      card.body.add(desc).add(actions);
+      sub.root.add(card.card);
+
+      nav.pushSubpage(
+        'Level $level',
+        sub.sv,
+        'Nested route depth $level (${transitionMode == NavTransition.DrillIn ? "DrillIn" : transitionMode == NavTransition.Entrance ? "Entrance" : "None"})',
+        'level_$level',
+        transitionMode,
+        () -> appendLog('[onEnter] Level $level'),
+        () -> appendLog('[onLeave] Level $level')
+      );
+    }
+
+    var btnRow = new StackPanel(false, 8.0);
+    btnRow.add(makeIconButton(WinSymbol.Forward, "Open Level 2 Subpage", () -> pushLevel(2), Accent));
+    btnRow.add(makeIconButton(WinSymbol.Clear, "Clear Log", () -> eventLog.text = "Log cleared."));
+
+    c1.body.add(transCombo).add(backVisCombo).add(breadcrumbToggle).add(btnRow);
+    page.root.add(c1.card);
+
+    var c2 = makeCard("Lifecycle & Navigation Events");
+    c2.body.add(eventLog);
+    page.root.add(c2.card);
+    return page.sv;
+  }
+
   static function buildDialogsPage():ScrollViewer
   {
-    var page = makePage("Native Dialogs, Clipboard & Drop");
-    var c1 = makeCard("Pickers & File Drop");
+    var page = makePage();
 
+    var c1 = makeCard("Pickers & File Drop");
     var logBox = new TextBox("Drop any file onto this window or click a picker below.", "", true, true);
-    logBox.setHeight(220);
+    logBox.setHeight(170);
     logBox.setBackground(0xE614141A);
 
     var row = new StackPanel(false, 8.0);
@@ -199,28 +308,114 @@ class Main
 
     c1.body.add(row).add(logBox);
     page.root.add(c1.card);
+
+    var c2 = makeCard("Card Background Image (setBackgroundImage)");
+    var previewCard = new Border();
+    previewCard.setBackground(0xFF14141A);
+    previewCard.setBorder(0x38FFFFFF, 1.0, 8.0);
+    previewCard.setHeight(150);
+    previewCard.setPadding(16, 16, 16, 16);
+
+    var previewLabel = new TextBlock("Pick a PNG/JPG image to preview ImageBrush background scaling.");
+    previewLabel.setForeground(0xFFFFFFFF);
+    previewLabel.setAlignment(Center, Center);
+    previewCard.setChild(previewLabel);
+
+    var currentImage:String = "";
+    var imageOpacity:Float = 0.65;
+    var opacityLbl = new TextBlock("Image Opacity: 65%");
+    opacityLbl.setForeground(0xFFB8B8C4);
+
+    var opacitySlider = new Slider(10.0, 100.0, 65.0, 1.0, v ->
+    {
+      imageOpacity = v * 0.01;
+      opacityLbl.text = 'Image Opacity: ${Math.round(v)}%';
+      if (currentImage != "") previewCard.setBackgroundImage(currentImage, imageOpacity);
+    });
+
+    var bgRow = new StackPanel(false, 8.0);
+    bgRow.add(makeIconButton(WinSymbol.Photo, "Choose Image", () ->
+    {
+      var img:String = WinHx.openFile("Pick Background Image", "Images", "*.png;*.jpg;*.jpeg;*.bmp");
+      if (img == "") return;
+      currentImage = img;
+      previewCard.setBackgroundImage(currentImage, imageOpacity);
+      previewLabel.text = img;
+    }, Accent));
+    bgRow.add(makeIconButton(WinSymbol.Clear, "Clear Image", () ->
+    {
+      currentImage = "";
+      previewCard.setBackground(0xFF14141A);
+      previewLabel.text = "Pick a PNG/JPG image to preview ImageBrush background scaling.";
+    }));
+
+    c2.body.add(bgRow).add(opacityLbl).add(opacitySlider).add(previewCard);
+    page.root.add(c2.card);
     return page.sv;
   }
 
   static function buildCanvasPage():ScrollViewer
   {
-    var page = makePage("XAML Canvas & Grid");
+    var page = makePage();
 
-    var c1 = makeCard("Vector Rectangles");
-    var canvas = new Canvas(460, 220, 0xFF14141A);
-    var colors:Array<Int> = [0xFFAF84D4, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F, WinHx.getAccentColor()];
-    for (i in 0...colors.length)
+    var c1 = makeCard("Vector Canvas");
+    var canvas = new Canvas(480, 190, 0xFF14141A);
+    var drawBars = (offset:Int) ->
     {
-      canvas.addRect(30 + i * 82, 32 + i * 18, 64, 110, colors[i]);
-    }
-    c1.body.add(canvas);
+      canvas.clear();
+      var colors:Array<Int> = [0xFFAF84D4, 0xFF00FFFF, 0xFF12FA05, 0xFFF9393F, WinHx.getAccentColor()];
+      for (i in 0...colors.length)
+      {
+        var yShift:Int = ((i + offset) % 4) * 16;
+        canvas.addRect(28 + i * 86, 24 + yShift, 64, 110, colors[i]);
+      }
+    };
+    drawBars(0);
+
+    var stepOffset:Int = 0;
+    var canvasRow = new StackPanel(false, 8.0);
+    canvasRow.add(makeIconButton(WinSymbol.Refresh, "Shuffle Bars", () ->
+    {
+      stepOffset++;
+      drawBars(stepOffset);
+    }, Accent));
+    canvasRow.add(makeIconButton(WinSymbol.Clear, "Clear Canvas", () -> canvas.clear()));
+
+    c1.body.add(canvas).add(canvasRow);
     page.root.add(c1.card);
+
+    var c2 = makeCard("Responsive Grid Layout (RowSpan & ColSpan)");
+    var grid = new Grid();
+    grid.addColumn(1, true).addColumn(1, true).addColumn(1, true);
+    grid.addRow(48, false).addRow(48, false);
+
+    function makeTile(label:String, bg:Int):Border
+    {
+      var b = new Border();
+      b.setBackground(bg);
+      b.setBorder(0x33FFFFFF, 1.0, 6.0);
+      b.setMarginAll(3);
+      var tb = new TextBlock(label);
+      tb.setAlignment(Center, Center);
+      b.setChild(tb);
+      return b;
+    }
+
+    var tSidebar = makeTile("RowSpan 2", 0x554080FF).setGridCell(0, 0, 2, 1);
+    var tHeader = makeTile("ColSpan 2", 0x5522AA66).setGridCell(0, 1, 1, 2);
+    var tCellA = makeTile("(1, 1)", 0x55AA4488).setGridCell(1, 1);
+    var tCellB = makeTile("(1, 2)", 0x55DD8822).setGridCell(1, 2);
+
+    grid.add(tSidebar).add(tHeader).add(tCellA).add(tCellB);
+    c2.body.add(grid);
+    page.root.add(c2.card);
+
     return page.sv;
   }
 
   static function buildColorPickerPage():ScrollViewer
   {
-    var page = makePage("Color Picker & Custom Buttons");
+    var page = makePage();
 
     var initial:Int = WinHx.getAccentColor();
     var chA:Int = (initial >>> 24) & 0xFF;
@@ -331,7 +526,7 @@ class Main
 
   static function buildIconsWindowPage():ScrollViewer
   {
-    var page = makePage("Windows Icons & Window Controls");
+    var page = makePage();
 
     var iconsCard = makeCard("Fluent / MDL2 Icons (WinSymbol)");
     var selectedIcon = new Icon(WinSymbol.PlaySolid, 24);
@@ -374,12 +569,12 @@ class Main
     page.root.add(iconsCard.card);
 
     var winCard = makeCard("Window Flags & Resolution Limits");
-    var winStatus = new TextBlock("Resizable: ON | Maximizable: ON | Limits: 680x480 .. None");
+    var winStatus = new TextBlock("Resizable: ON | Maximizable: ON | Limits: 720x520 .. None");
     winStatus.setForeground(0xFFB8B8C4);
 
     var isResizable = true;
     var isMaximizable = true;
-    var limitsText = "680x480 .. None";
+    var limitsText = "720x520 .. None";
     var updateWinStatus = () -> winStatus.text = 'Resizable: ${isResizable ? "ON" : "OFF"} | Maximizable: ${isMaximizable ? "ON" : "OFF"} | Limits: $limitsText';
 
     var resToggle = new ToggleSwitch("Resizable Window", true, on ->
@@ -394,6 +589,10 @@ class Main
       WinHx.setMaximizable(on);
       updateWinStatus();
     });
+    var titleBarCombo = new ComboBox(["TitleBar: Modern (Integrated)", "TitleBar: Classic (Win32)"], 0, (idx, _) ->
+    {
+      WinHx.setTitleBar(idx == 0 ? Modern : Classic);
+    });
 
     var limitRow = new StackPanel(false, 8.0);
     limitRow.add(makeIconButton(WinSymbol.Lock, "Lock 720x480 .. 1200x800", () ->
@@ -402,14 +601,30 @@ class Main
       limitsText = "720x480 .. 1200x800";
       updateWinStatus();
     }, Accent));
-    limitRow.add(makeIconButton(WinSymbol.Unlock, "Clear Limits", () ->
+    limitRow.add(makeIconButton(WinSymbol.Pin, "Fixed 1040x720", () ->
     {
-      WinHx.setWindowLimits(0, 0, 0, 0);
-      limitsText = "None";
+      WinHx.setFixedSize(1040, 720);
+      isResizable = false;
+      isMaximizable = false;
+      resToggle.checked = false;
+      maxToggle.checked = false;
+      limitsText = "Fixed 1040x720";
+      updateWinStatus();
+    }));
+    limitRow.add(makeIconButton(WinSymbol.Unlock, "Restore Defaults", () ->
+    {
+      WinHx.setWindowLimits(720, 520, 0, 0);
+      WinHx.setResizable(true);
+      WinHx.setMaximizable(true);
+      isResizable = true;
+      isMaximizable = true;
+      resToggle.checked = true;
+      maxToggle.checked = true;
+      limitsText = "720x520 .. None";
       updateWinStatus();
     }));
 
-    winCard.body.add(resToggle).add(maxToggle).add(limitRow).add(winStatus);
+    winCard.body.add(resToggle).add(maxToggle).add(titleBarCombo).add(limitRow).add(winStatus);
     page.root.add(winCard.card);
     return page.sv;
   }

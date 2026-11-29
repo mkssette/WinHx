@@ -27,6 +27,7 @@ void winhx_set_window_backdrop(int mode);
 void winhx_set_window_limits(int minW, int minH, int maxW, int maxH);
 void winhx_set_window_resizable(int resizable);
 void winhx_set_window_maximizable(int maximizable);
+void winhx_set_extend_title_bar(int extend);
 void winhx_set_root(int controlId);
 void winhx_show_window(int windowId);
 int  winhx_pump_events();

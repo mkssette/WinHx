@@ -10,6 +10,8 @@ FrameworkElement g_rootElem{ nullptr };
 int g_rootHandle = 0;
 int g_backdropMode = 1;
 int g_navHandle = 0;
+bool g_extendTitleBar = false;
+bool g_navBackVisible = false;
 std::vector<int> g_accentButtons;
 std::unordered_map<int, IInspectable> g_objects;
 std::unordered_set<int> g_customFontIds;
@@ -28,6 +30,14 @@ static int g_minH = 0;
 static int g_maxW = 0;
 static int g_maxH = 0;
 static bool g_wasMinimized = false;
+static bool g_canResize = true;
+static bool g_canMaximize = true;
+static std::wstring g_windowTitle;
+static UIElement g_userRoot{ nullptr };
+static Grid g_titleHost{ nullptr };
+static Grid g_titleBar{ nullptr };
+static Button g_maxBtn{ nullptr };
+static FontIcon g_maxGlyph{ nullptr };
 
 int detectWindowsBuild() {
   if (g_winBuild > 0) return g_winBuild;
@@ -97,23 +107,385 @@ void emitEvent(int id, int type, const std::string& payload) {
   }
 }
 
-static void restoreXamlVisualState(HWND hwnd) {
-  applyWindowBackdrop(hwnd, g_backdropMode);
+static void getFrameMetrics(HWND hwnd, int& cx, int& cy) {
+  UINT dpi = 96;
+  typedef UINT (WINAPI *GetDpiForWinFn)(HWND);
+  if (HMODULE u32 = GetModuleHandleW(L"user32.dll")) {
+    if (auto fn = reinterpret_cast<GetDpiForWinFn>(GetProcAddress(u32, "GetDpiForWindow"))) {
+      dpi = fn(hwnd);
+    }
+  }
+  typedef int (WINAPI *GetSmDpiFn)(int, UINT);
+  if (HMODULE u32 = GetModuleHandleW(L"user32.dll")) {
+    if (auto fn = reinterpret_cast<GetSmDpiFn>(GetProcAddress(u32, "GetSystemMetricsForDpi"))) {
+      cx = fn(SM_CXSIZEFRAME, dpi) + fn(SM_CXPADDEDBORDER, dpi);
+      cy = fn(SM_CYSIZEFRAME, dpi) + fn(SM_CXPADDEDBORDER, dpi);
+      return;
+    }
+  }
+  cx = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+  cy = GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+}
+
+static void syncXamlHostPos(HWND hwnd) {
+  if (!hwnd || !g_xamlHwnd) return;
+  RECT rc{};
+  GetClientRect(hwnd, &rc);
+  int w = rc.right - rc.left;
+  int h = rc.bottom - rc.top;
+  if (w <= 0 || h <= 0) return;
+  SetWindowPos(g_xamlHwnd, nullptr, 0, 0, w, h, SWP_SHOWWINDOW | SWP_NOZORDER);
+}
+
+static bool g_draggingWindow = false;
+static bool g_dragStartedMove = false;
+static POINT g_dragStartCursor{};
+static POINT g_dragStartWinPos{};
+
+static int getTitleLeftGuard() {
+  if (g_navHandle <= 0) return 0;
+  return g_navBackVisible ? 92 : 48;
+}
+
+static void updateMaxButtonState() {
+  if (g_maxGlyph && g_mainHwnd) {
+    g_maxGlyph.Glyph(IsZoomed(g_mainHwnd) ? L"\uE923" : L"\uE922");
+  }
+  if (g_maxBtn) {
+    g_maxBtn.IsEnabled(g_canMaximize);
+    g_maxBtn.Opacity(g_canMaximize ? 1.0 : 0.35);
+  }
+}
+
+static void styleCaptionButton(Button const& btn, bool isClose) {
+  btn.Width(46.0);
+  btn.Height(36.0);
+  btn.Padding(Thickness{ 0, 0, 0, 0 });
+  btn.BorderThickness(Thickness{ 0, 0, 0, 0 });
+  btn.Background(makeBrush(0x00000000));
+  btn.Foreground(makeBrush(0xE8FFFFFF));
+  btn.HorizontalContentAlignment(HorizontalAlignment::Center);
+  btn.VerticalContentAlignment(VerticalAlignment::Center);
+  safeCornerRadius(btn, 0);
+  try {
+    auto res = btn.Resources();
+    auto clear = makeBrush(0x00000000);
+    auto over = makeBrush(isClose ? 0xFFC42B1C : 0x18FFFFFF);
+    auto pressed = makeBrush(isClose ? 0xFFE04A3B : 0x0EFFFFFF);
+    auto fg = makeBrush(0xFFFFFFFF);
+    res.Insert(box_value(L"ButtonBackground"), clear);
+    res.Insert(box_value(L"ButtonBackgroundPointerOver"), over);
+    res.Insert(box_value(L"ButtonBackgroundPressed"), pressed);
+    res.Insert(box_value(L"ButtonBackgroundDisabled"), clear);
+    res.Insert(box_value(L"ButtonBorderBrush"), clear);
+    res.Insert(box_value(L"ButtonBorderBrushPointerOver"), clear);
+    res.Insert(box_value(L"ButtonBorderBrushPressed"), clear);
+    res.Insert(box_value(L"ButtonBorderBrushDisabled"), clear);
+    res.Insert(box_value(L"ButtonForeground"), makeBrush(0xE8FFFFFF));
+    res.Insert(box_value(L"ButtonForegroundPointerOver"), fg);
+    res.Insert(box_value(L"ButtonForegroundPressed"), fg);
+    res.Insert(box_value(L"ButtonForegroundDisabled"), makeBrush(0x66FFFFFF));
+  } catch (...) {}
+}
+
+void refreshTitleBarDragBounds() {
+  if (!g_titleBar) return;
+  try {
+    if (auto drag = g_titleBar.Children().GetAt(0).try_as<Border>()) {
+      double leftPad = static_cast<double>(getTitleLeftGuard());
+      drag.Margin(Thickness{ leftPad, 0, 0, 0 });
+      if (auto row = drag.Child().try_as<StackPanel>()) {
+        row.Margin(Thickness{ g_navHandle > 0 ? 4.0 : 12.0, 0, 8.0, 0 });
+        uint32_t count = row.Children().Size();
+        if (count > 0) {
+          if (auto tb = row.Children().GetAt(count - 1).try_as<TextBlock>()) {
+            tb.Text(hstring(g_windowTitle));
+          }
+        }
+      }
+    }
+  } catch (...) {}
+}
+
+static void buildTitleBarOverlay() {
+  if (!g_titleBar) {
+    g_titleBar = Grid();
+    g_titleBar.RequestedTheme(ElementTheme::Dark);
+    g_titleBar.Height(38.0);
+    g_titleBar.VerticalAlignment(VerticalAlignment::Top);
+
+    ColumnDefinition c0;
+    c0.Width(GridLength{ 1.0, GridUnitType::Star });
+    ColumnDefinition c1;
+    c1.Width(GridLength{ 0.0, GridUnitType::Auto });
+    g_titleBar.ColumnDefinitions().Append(c0);
+    g_titleBar.ColumnDefinitions().Append(c1);
+
+    Border dragStrip;
+    dragStrip.Background(makeBrush(0x01000000));
+    dragStrip.VerticalAlignment(VerticalAlignment::Stretch);
+    dragStrip.HorizontalAlignment(HorizontalAlignment::Stretch);
+    Grid::SetColumn(dragStrip, 0);
+
+    StackPanel titleRow;
+    titleRow.Orientation(Orientation::Horizontal);
+    titleRow.Spacing(8.0);
+    titleRow.VerticalAlignment(VerticalAlignment::Center);
+    titleRow.IsHitTestVisible(false);
+
+    if (auto iconSrc = loadEmbeddedPngImage(107)) {
+      Image appIcon;
+      appIcon.Width(16.0);
+      appIcon.Height(16.0);
+      appIcon.VerticalAlignment(VerticalAlignment::Center);
+      appIcon.Source(iconSrc);
+      titleRow.Children().Append(appIcon);
+    }
+
+    TextBlock titleTb;
+    titleTb.RequestedTheme(ElementTheme::Dark);
+    titleTb.FontSize(12.5);
+    titleTb.Foreground(makeBrush(0xD8FFFFFF));
+    titleTb.VerticalAlignment(VerticalAlignment::Center);
+    titleTb.Text(hstring(g_windowTitle));
+    titleRow.Children().Append(titleTb);
+    dragStrip.Child(titleRow);
+
+    dragStrip.PointerPressed([](IInspectable const& sender, PointerRoutedEventArgs const& args) {
+      if (!g_mainHwnd) return;
+      if (args.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) {
+        g_draggingWindow = true;
+        g_dragStartedMove = false;
+        GetCursorPos(&g_dragStartCursor);
+        RECT wr{};
+        GetWindowRect(g_mainHwnd, &wr);
+        g_dragStartWinPos = { wr.left, wr.top };
+        if (auto elem = sender.try_as<UIElement>()) {
+          elem.CapturePointer(args.Pointer());
+        }
+        args.Handled(true);
+      }
+    });
+    dragStrip.PointerMoved([](IInspectable const&, PointerRoutedEventArgs const& args) {
+      if (!g_draggingWindow || !g_mainHwnd) return;
+      if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) {
+        g_draggingWindow = false;
+        g_dragStartedMove = false;
+        return;
+      }
+      POINT cur{};
+      GetCursorPos(&cur);
+      int dx = cur.x - g_dragStartCursor.x;
+      int dy = cur.y - g_dragStartCursor.y;
+      if (!g_dragStartedMove) {
+        if (abs(dx) < 3 && abs(dy) < 3) return;
+        g_dragStartedMove = true;
+        if (IsZoomed(g_mainHwnd) && g_canMaximize) {
+          WINDOWPLACEMENT wp{ sizeof(wp) };
+          GetWindowPlacement(g_mainHwnd, &wp);
+          int rw = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
+          int rh = wp.rcNormalPosition.bottom - wp.rcNormalPosition.top;
+          ShowWindow(g_mainHwnd, SW_RESTORE);
+          int nx = cur.x - (rw >> 1);
+          int ny = cur.y - 16;
+          SetWindowPos(g_mainHwnd, nullptr, nx, ny, rw, rh, SWP_NOZORDER | SWP_NOACTIVATE);
+          g_dragStartCursor = cur;
+          g_dragStartWinPos = { nx, ny };
+          return;
+        }
+      }
+      SetWindowPos(g_mainHwnd, nullptr, g_dragStartWinPos.x + dx, g_dragStartWinPos.y + dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+      args.Handled(true);
+    });
+    dragStrip.PointerReleased([](IInspectable const& sender, PointerRoutedEventArgs const&) {
+      g_draggingWindow = false;
+      g_dragStartedMove = false;
+      if (auto elem = sender.try_as<UIElement>()) elem.ReleasePointerCaptures();
+    });
+    dragStrip.PointerCaptureLost([](IInspectable const&, PointerRoutedEventArgs const&) {
+      g_draggingWindow = false;
+      g_dragStartedMove = false;
+    });
+    dragStrip.DoubleTapped([](IInspectable const&, DoubleTappedRoutedEventArgs const&) {
+      if (g_mainHwnd && g_canMaximize) {
+        ShowWindow(g_mainHwnd, IsZoomed(g_mainHwnd) ? SW_RESTORE : SW_MAXIMIZE);
+      }
+    });
+    dragStrip.RightTapped([](IInspectable const&, RightTappedRoutedEventArgs const&) {
+      if (!g_mainHwnd) return;
+      POINT pt{};
+      GetCursorPos(&pt);
+      if (HMENU hMenu = GetSystemMenu(g_mainHwnd, FALSE)) {
+        UINT cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_mainHwnd, nullptr);
+        if (cmd != 0) PostMessageW(g_mainHwnd, WM_SYSCOMMAND, cmd, 0);
+      }
+    });
+
+    StackPanel capRow;
+    capRow.Orientation(Orientation::Horizontal);
+    capRow.VerticalAlignment(VerticalAlignment::Top);
+    Grid::SetColumn(capRow, 1);
+
+    Button minBtn;
+    minBtn.Content(makeWinFontIcon(toUtf8(L"\uE921").c_str(), 10.0));
+    styleCaptionButton(minBtn, false);
+    minBtn.Click([](auto&&, auto&&) {
+      if (g_mainHwnd) ShowWindow(g_mainHwnd, SW_MINIMIZE);
+    });
+
+    Button maxBtn;
+    g_maxGlyph = makeWinFontIcon(toUtf8(L"\uE922").c_str(), 10.0);
+    maxBtn.Content(g_maxGlyph);
+    styleCaptionButton(maxBtn, false);
+    maxBtn.Click([](auto&&, auto&&) {
+      if (g_mainHwnd && g_canMaximize) {
+        ShowWindow(g_mainHwnd, IsZoomed(g_mainHwnd) ? SW_RESTORE : SW_MAXIMIZE);
+      }
+    });
+    g_maxBtn = maxBtn;
+
+    Button closeBtn;
+    closeBtn.Content(makeWinFontIcon(toUtf8(L"\uE8BB").c_str(), 10.0));
+    styleCaptionButton(closeBtn, true);
+    closeBtn.Click([](auto&&, auto&&) {
+      if (g_mainHwnd) PostMessageW(g_mainHwnd, WM_CLOSE, 0, 0);
+    });
+
+    capRow.Children().Append(minBtn);
+    capRow.Children().Append(maxBtn);
+    capRow.Children().Append(closeBtn);
+
+    g_titleBar.Children().Append(dragStrip);
+    g_titleBar.Children().Append(capRow);
+  }
+
+  refreshTitleBarDragBounds();
+  updateMaxButtonState();
+}
+
+static void applyRootLayout() {
+  if (!g_xamlSource || !g_userRoot) return;
+  try {
+    if (g_titleHost) {
+      g_titleHost.Children().Clear();
+    }
+    if (g_extendTitleBar) {
+      if (!g_titleHost) g_titleHost = Grid();
+      buildTitleBarOverlay();
+      if (auto fe = g_userRoot.try_as<FrameworkElement>()) {
+        Thickness m = fe.Margin();
+        m.Top = g_navHandle > 0 ? 0.0 : 38.0;
+        fe.Margin(m);
+        guardDarkTheme(fe);
+      }
+      g_titleHost.Children().Append(g_userRoot);
+      g_titleHost.Children().Append(g_titleBar);
+      g_rootElem = g_titleHost;
+      guardDarkTheme(g_titleHost);
+      applyWin11ThemeResources(g_titleHost);
+      g_xamlSource.Content(g_titleHost);
+    } else {
+      if (auto fe = g_userRoot.try_as<FrameworkElement>()) {
+        Thickness m = fe.Margin();
+        m.Top = 0.0;
+        fe.Margin(m);
+        g_rootElem = fe;
+        guardDarkTheme(fe);
+        applyWin11ThemeResources(fe);
+      }
+      g_xamlSource.Content(g_userRoot);
+    }
+    updateNavTitleBarLayout();
+    syncXamlHostPos(g_mainHwnd);
+    invalidateVisualHost();
+  } catch (...) {}
+}
+
+void invalidateVisualHost() {
   if (g_rootElem) {
     guardDarkTheme(g_rootElem);
     applyWin11ThemeResources(g_rootElem);
     g_rootElem.InvalidateMeasure();
     g_rootElem.InvalidateArrange();
+    g_rootElem.UpdateLayout();
   }
   if (g_navHandle > 0) {
     if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
   }
+  if (g_xamlHwnd) {
+    InvalidateRect(g_xamlHwnd, nullptr, TRUE);
+    UpdateWindow(g_xamlHwnd);
+  }
+  if (g_mainHwnd) {
+    RedrawWindow(g_mainHwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+    DwmFlush();
+  }
+}
+
+static void restoreXamlVisualState(HWND hwnd) {
+  applyWindowBackdrop(hwnd, g_backdropMode);
+  invalidateVisualHost();
 }
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   switch (msg) {
     case WM_ERASEBKGND:
       return 1;
+
+    case WM_NCCALCSIZE:
+      if (wParam == TRUE && g_extendTitleBar) {
+        auto* p = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
+        int cx = 0, cy = 0;
+        getFrameMetrics(hwnd, cx, cy);
+        p->rgrc[0].left += cx;
+        p->rgrc[0].right -= cx;
+        p->rgrc[0].bottom -= cy;
+        p->rgrc[0].top += IsZoomed(hwnd) ? cy : 1;
+        return 0;
+      }
+      break;
+
+    case WM_NCACTIVATE:
+      if (g_extendTitleBar) {
+        return DefWindowProcW(hwnd, msg, wParam, -1);
+      }
+      break;
+
+    case WM_NCHITTEST: {
+      LRESULT dwmRes = 0;
+      if (DwmDefWindowProc(hwnd, msg, wParam, lParam, &dwmRes)) return dwmRes;
+      if (g_extendTitleBar) {
+        POINT pt{ (int)(short)LOWORD(lParam), (int)(short)HIWORD(lParam) };
+        if (g_canResize && !IsZoomed(hwnd)) {
+          RECT wr{};
+          GetWindowRect(hwnd, &wr);
+          int cx = 0, cy = 0;
+          getFrameMetrics(hwnd, cx, cy);
+          bool onLeft = pt.x >= wr.left && pt.x < wr.left + cx;
+          bool onRight = pt.x <= wr.right && pt.x >= wr.right - cx;
+          bool onTop = pt.y >= wr.top && pt.y < wr.top + cy;
+          bool onBottom = pt.y <= wr.bottom && pt.y >= wr.bottom - cy;
+          if (onTop && onLeft) return HTTOPLEFT;
+          if (onTop && onRight) return HTTOPRIGHT;
+          if (onBottom && onLeft) return HTBOTTOMLEFT;
+          if (onBottom && onRight) return HTBOTTOMRIGHT;
+          if (onTop) return HTTOP;
+          if (onBottom) return HTBOTTOM;
+          if (onLeft) return HTLEFT;
+          if (onRight) return HTRIGHT;
+        }
+        POINT clientPt = pt;
+        ScreenToClient(hwnd, &clientPt);
+        RECT cr{};
+        GetClientRect(hwnd, &cr);
+        int cw = cr.right - cr.left;
+        int leftGuard = getTitleLeftGuard();
+        if (clientPt.y >= 0 && clientPt.y < 38 && clientPt.x >= leftGuard && clientPt.x < (cw - 138)) {
+          return HTCAPTION;
+        }
+      }
+      break;
+    }
 
     case WM_SIZE: {
       if (wParam == SIZE_MINIMIZED) {
@@ -123,8 +495,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
       int width = LOWORD(lParam);
       int height = HIWORD(lParam);
       if (g_xamlHwnd && width > 0 && height > 0) {
-        SetWindowPos(g_xamlHwnd, nullptr, 0, 0, width, height, SWP_SHOWWINDOW | SWP_NOZORDER);
+        syncXamlHostPos(hwnd);
       }
+      updateMaxButtonState();
       if (g_wasMinimized && width > 0 && height > 0) {
         g_wasMinimized = false;
         restoreXamlVisualState(hwnd);
@@ -224,16 +597,22 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
   HINSTANCE hInst = GetModuleHandleW(nullptr);
   const wchar_t* clsName = L"WinHxHostWindowClass";
 
+  HICON hBigIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+  HICON hSmIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
   wc.lpfnWndProc = MainWndProc;
   wc.hInstance = hInst;
+  wc.hIcon = hBigIcon;
+  wc.hIconSm = hSmIcon;
   wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
   wc.hbrBackground = isWin11 ? nullptr : CreateSolidBrush(RGB(24, 24, 29));
   wc.lpszClassName = clsName;
   RegisterClassExW(&wc);
 
   std::wstring wTitle = toWide(titleUtf8);
+  g_windowTitle = wTitle;
   DWORD exStyle = isWin11 ? WS_EX_NOREDIRECTIONBITMAP : 0;
   g_mainHwnd = CreateWindowExW(
     exStyle, clsName, wTitle.c_str(),
@@ -241,6 +620,9 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
     CW_USEDEFAULT, CW_USEDEFAULT, width, height,
     nullptr, nullptr, hInst, nullptr
   );
+
+  if (hBigIcon) SendMessageW(g_mainHwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hBigIcon));
+  if (hSmIcon) SendMessageW(g_mainHwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hSmIcon));
 
   g_backdropMode = darkMica != 0 ? 1 : 0;
   applyWindowBackdrop(g_mainHwnd, g_backdropMode);
@@ -255,11 +637,7 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
     g_xamlHwnd = nullptr;
   }
 
-  RECT rc{};
-  GetClientRect(g_mainHwnd, &rc);
-  if (g_xamlHwnd) {
-    SetWindowPos(g_xamlHwnd, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_SHOWWINDOW);
-  }
+  syncXamlHostPos(g_mainHwnd);
   return 1;
 }
 
@@ -267,13 +645,9 @@ void winhx_set_root(int controlId) {
   g_rootHandle = controlId;
   auto elem = getObj<UIElement>(controlId);
   if (elem && g_xamlSource) {
+    g_userRoot = elem;
+    applyRootLayout();
     try {
-      if (auto fe = elem.try_as<FrameworkElement>()) {
-        g_rootElem = fe;
-        guardDarkTheme(fe);
-        applyWin11ThemeResources(fe);
-      }
-      g_xamlSource.Content(elem);
       if (g_navHandle > 0) {
         if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
         winhx_set_window_backdrop(g_backdropMode);
@@ -311,11 +685,23 @@ static void updateWindowStyleFlag(LONG flag, bool enabled) {
 }
 
 void winhx_set_window_resizable(int resizable) {
-  updateWindowStyleFlag(WS_THICKFRAME, resizable != 0);
+  g_canResize = (resizable != 0);
+  updateWindowStyleFlag(WS_THICKFRAME, g_canResize);
+  syncXamlHostPos(g_mainHwnd);
 }
 
 void winhx_set_window_maximizable(int maximizable) {
-  updateWindowStyleFlag(WS_MAXIMIZEBOX, maximizable != 0);
+  g_canMaximize = (maximizable != 0);
+  updateWindowStyleFlag(WS_MAXIMIZEBOX, g_canMaximize);
+  updateMaxButtonState();
+}
+
+void winhx_set_extend_title_bar(int extend) {
+  g_extendTitleBar = (extend != 0);
+  if (g_mainHwnd) {
+    SetWindowPos(g_mainHwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+  }
+  applyRootLayout();
 }
 
 int winhx_pump_events() {

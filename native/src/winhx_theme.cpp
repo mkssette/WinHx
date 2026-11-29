@@ -131,11 +131,14 @@ void applyAccentButtonBrushes(Button const& btn, AccentPalette const& pal) {
 Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackdrop) {
   try {
     bool useHost = hostBackdrop && detectWindowsBuild() >= 22000;
+    unsigned int fallbackArgb = useHost
+      ? ((0x66u << 24) | (tintArgb & 0x00FFFFFFu))
+      : tintArgb;
     AcrylicBrush ab;
     ab.BackgroundSource(useHost ? AcrylicBackgroundSource::HostBackdrop : AcrylicBackgroundSource::Backdrop);
     ab.TintColor(argbColor(tintArgb));
     ab.TintOpacity(tintOpacity);
-    ab.FallbackColor(argbColor(tintArgb));
+    ab.FallbackColor(argbColor(fallbackArgb));
     return ab;
   } catch (...) {
     return makeBrush(tintArgb);
@@ -218,6 +221,23 @@ static Style getWin11ScrollBarStyle() {
 
 void applyWin11TextBoxTemplate(TextBox const& tb) {
   applyControlTemplate(tb, 104);
+}
+
+static Style s_win11ComboBoxItemStyle{ nullptr };
+
+void applyWin11ComboBoxStyle(ComboBox const& cb) {
+  if (!cb) return;
+  try {
+    if (!s_win11ComboBoxItemStyle) {
+      std::wstring xaml = loadEmbeddedXaml(106);
+      if (!xaml.empty()) {
+        s_win11ComboBoxItemStyle = XamlReader::Load(hstring(xaml)).try_as<Style>();
+      }
+    }
+    if (s_win11ComboBoxItemStyle) {
+      cb.ItemContainerStyle(s_win11ComboBoxItemStyle);
+    }
+  } catch (...) {}
 }
 
 static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette const& pal) {
@@ -552,6 +572,68 @@ void refreshThemePalette() {
   }
 }
 
+static Imaging::WriteableBitmap bitmapToWriteableBitmap(Gdiplus::Bitmap& bmp) {
+  if (bmp.GetLastStatus() != Gdiplus::Ok) return nullptr;
+  UINT w = bmp.GetWidth();
+  UINT h = bmp.GetHeight();
+  if (w == 0 || h == 0) return nullptr;
+
+  Gdiplus::Rect rect(0, 0, (INT)w, (INT)h);
+  Gdiplus::BitmapData bd{};
+  if (bmp.LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bd) != Gdiplus::Ok) return nullptr;
+
+  Imaging::WriteableBitmap wb((int32_t)w, (int32_t)h);
+  uint8_t* dst = nullptr;
+  auto buf = wb.PixelBuffer();
+  if (auto acc = buf.try_as<winrt::impl::IBufferByteAccess>()) {
+    acc->Buffer(&dst);
+  }
+  if (!dst) {
+    bmp.UnlockBits(&bd);
+    return nullptr;
+  }
+  const uint8_t* src = static_cast<const uint8_t*>(bd.Scan0);
+  UINT rowBytes = w * 4;
+  for (UINT y = 0; y < h; ++y) {
+    memcpy(dst + y * rowBytes, src + y * bd.Stride, rowBytes);
+  }
+  bmp.UnlockBits(&bd);
+  wb.Invalidate();
+  return wb;
+}
+
+Imaging::WriteableBitmap loadEmbeddedPngImage(int resId) {
+  HMODULE hMod = GetModuleHandleW(nullptr);
+  HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW(10));
+  if (!hRes) return nullptr;
+  HGLOBAL hData = LoadResource(hMod, hRes);
+  if (!hData) return nullptr;
+  DWORD size = SizeofResource(hMod, hRes);
+  const void* ptr = LockResource(hData);
+  if (!ptr || size == 0) return nullptr;
+
+  HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, size);
+  if (!hMem) return nullptr;
+  void* memPtr = GlobalLock(hMem);
+  if (!memPtr) {
+    GlobalFree(hMem);
+    return nullptr;
+  }
+  memcpy(memPtr, ptr, size);
+  GlobalUnlock(hMem);
+
+  IStream* stream = nullptr;
+  Imaging::WriteableBitmap wb{ nullptr };
+  if (SUCCEEDED(CreateStreamOnHGlobal(hMem, TRUE, &stream)) && stream) {
+    Gdiplus::Bitmap bmp(stream);
+    wb = bitmapToWriteableBitmap(bmp);
+    stream->Release();
+  } else {
+    GlobalFree(hMem);
+  }
+  return wb;
+}
+
 }
 
 using namespace winhx::internal;
@@ -590,11 +672,15 @@ void winhx_set_window_backdrop(int mode) {
   }
 
   if (mode == 2) {
-    winhx_set_acrylic(targetId, 0xFF16161C, 0.65, 1);
+    winhx_set_acrylic(targetId, 0xFF16161C, 0.58, 1);
   } else if (mode == 0) {
     winhx_set_background(targetId, 0xFF1C1C22);
   } else {
-    winhx_set_background(targetId, 0xD0202026);
+    winhx_set_background(targetId, detectWindowsBuild() >= 22621 ? 0x45181820 : 0xD0202026);
+  }
+  invalidateVisualHost();
+  if (g_mainHwnd) {
+    SetWindowPos(g_mainHwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
   }
 }
 
@@ -615,6 +701,7 @@ void winhx_set_default_font(const char* fontFamilyOrPathUtf8, double size) {
       applyDefaultFont(kv.second);
     }
   }
+  invalidateVisualHost();
 }
 
 void winhx_set_font(int id, const char* fontFamilyUtf8, double size, int bold) {
@@ -655,32 +742,8 @@ void winhx_set_background_image(int id, const char* pathUtf8, double opacity) {
   if (wp.empty()) return;
   try {
     Gdiplus::Bitmap bmp(wp.c_str());
-    if (bmp.GetLastStatus() != Gdiplus::Ok) return;
-    UINT w = bmp.GetWidth();
-    UINT h = bmp.GetHeight();
-    if (w == 0 || h == 0) return;
-
-    Gdiplus::Rect rect(0, 0, (INT)w, (INT)h);
-    Gdiplus::BitmapData bd{};
-    if (bmp.LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &bd) != Gdiplus::Ok) return;
-
-    Imaging::WriteableBitmap wb((int32_t)w, (int32_t)h);
-    uint8_t* dst = nullptr;
-    auto buf = wb.PixelBuffer();
-    if (auto acc = buf.try_as<winrt::impl::IBufferByteAccess>()) {
-      acc->Buffer(&dst);
-    }
-    if (!dst) {
-      bmp.UnlockBits(&bd);
-      return;
-    }
-    const uint8_t* src = static_cast<const uint8_t*>(bd.Scan0);
-    UINT rowBytes = w * 4;
-    for (UINT y = 0; y < h; ++y) {
-      memcpy(dst + y * rowBytes, src + y * bd.Stride, rowBytes);
-    }
-    bmp.UnlockBits(&bd);
-    wb.Invalidate();
+    Imaging::WriteableBitmap wb = bitmapToWriteableBitmap(bmp);
+    if (!wb) return;
 
     ImageBrush ib;
     ib.ImageSource(wb);

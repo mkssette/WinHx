@@ -103,7 +103,7 @@ int winhx_create_nav_view() {
   return id;
 }
 
-static FontIcon makeWinFontIcon(const char* glyphUtf8, double size) {
+static FontIcon makeWinFontIconImpl(const char* glyphUtf8, double size) {
   FontIcon fi;
   fi.RequestedTheme(ElementTheme::Dark);
   const wchar_t* fontName = detectWindowsBuild() >= 22000 ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
@@ -112,6 +112,32 @@ static FontIcon makeWinFontIcon(const char* glyphUtf8, double size) {
   fi.Glyph(toHstr(glyphUtf8));
   return fi;
 }
+
+namespace winhx::internal {
+
+FontIcon makeWinFontIcon(const char* glyphUtf8, double size) {
+  return makeWinFontIconImpl(glyphUtf8, size);
+}
+
+void updateNavTitleBarLayout() {
+  if (g_navHandle <= 0) return;
+  auto nav = getObj<NavigationView>(g_navHandle);
+  if (!nav) return;
+  bool hasHeader = nav.Header() != nullptr;
+  if (hasHeader) {
+    if (auto hfe = nav.Header().try_as<FrameworkElement>()) {
+      Thickness m = hfe.Margin();
+      m.Top = g_extendTitleBar ? 38.0 : 12.0;
+      hfe.Margin(m);
+    }
+  }
+  auto it = g_navContentHosts.find(g_navHandle);
+  if (it != g_navContentHosts.end() && it->second) {
+    it->second.Padding(Thickness{ 0, (!hasHeader && g_extendTitleBar) ? 36.0 : 0.0, 0, 0 });
+  }
+}
+
+} // namespace winhx::internal
 
 int winhx_create_nav_item(const char* tagUtf8, const char* labelUtf8) {
   NavigationViewItem item;
@@ -187,6 +213,7 @@ void winhx_nav_set_content_transition(int navId, int contentId, int transitionTy
 
     if (nav.Content() != host) nav.Content(host);
     if (host.Content() != elem) host.Content(elem);
+    updateNavTitleBarLayout();
   } catch (...) {}
 }
 
@@ -198,6 +225,8 @@ void winhx_nav_set_back_button(int navId, int visibility, int enabled) {
   else if (visibility == 2) vis = NavigationViewBackButtonVisible::Auto;
   nav.IsBackButtonVisible(vis);
   nav.IsBackEnabled(enabled != 0);
+  g_navBackVisible = (visibility == 1 || (visibility == 2 && enabled != 0));
+  refreshTitleBarDragBounds();
   fixNavTemplateParts(nav);
 }
 
@@ -207,6 +236,7 @@ void winhx_nav_set_header(int navId, int headerId) {
   if (headerId <= 0) {
     nav.Header(nullptr);
     nav.AlwaysShowHeader(false);
+    updateNavTitleBarLayout();
     fixNavTemplateParts(nav);
     return;
   }
@@ -214,6 +244,7 @@ void winhx_nav_set_header(int navId, int headerId) {
     if (auto fe = elem.try_as<FrameworkElement>()) guardDarkTheme(fe);
     nav.Header(elem);
     nav.AlwaysShowHeader(true);
+    updateNavTitleBarLayout();
     fixNavTemplateParts(nav);
   }
 }
@@ -427,6 +458,22 @@ int winhx_create_checkbox(const char* labelUtf8, int checked) {
   return id;
 }
 
+static void stylePopupBorderTree(DependencyObject const& root) {
+  if (!root) return;
+  if (auto br = root.try_as<Border>()) {
+    br.Background(makeBrush(0xFF282830));
+    br.BorderBrush(makeBrush(0x30FFFFFF));
+    br.BorderThickness(Thickness{ 1, 1, 1, 1 });
+    br.CornerRadius(CornerRadius{ 8, 8, 8, 8 });
+    br.Padding(Thickness{ 0, 4, 0, 4 });
+    return;
+  }
+  int count = VisualTreeHelper::GetChildrenCount(root);
+  for (int i = 0; i < count; ++i) {
+    stylePopupBorderTree(VisualTreeHelper::GetChild(root, i));
+  }
+}
+
 int winhx_create_combo() {
   ComboBox cb;
   cb.RequestedTheme(ElementTheme::Dark);
@@ -435,6 +482,7 @@ int winhx_create_combo() {
   cb.BorderThickness(Thickness{ 1, 1, 1, 1 });
   cb.Foreground(makeBrush(0xFFFFFFFF));
   safeCornerRadius(cb, 4);
+  applyWin11ComboBoxStyle(cb);
   try {
     AccentPalette pal = queryUserAccentPalette();
     auto res = cb.Resources();
@@ -450,8 +498,36 @@ int winhx_create_combo() {
     res.Insert(box_value(L"ComboBoxForeground"), makeBrush(0xFFFFFFFF));
     res.Insert(box_value(L"ComboBoxForegroundFocused"), makeBrush(0xFFFFFFFF));
     res.Insert(box_value(L"ComboBoxForegroundDisabled"), makeBrush(0x66FFFFFF));
+    res.Insert(box_value(L"ComboBoxDropDownBackground"), makeBrush(0xFF282830));
+    res.Insert(box_value(L"ComboBoxDropDownBorderBrush"), makeBrush(0x30FFFFFF));
+    res.Insert(box_value(L"ComboBoxItemPillFill"), makeBrush(pal.light2));
   } catch (...) {}
   int id = storeObj(cb);
+  cb.DropDownOpened([id](auto&&, auto&&) {
+    auto c = getObj<ComboBox>(id);
+    if (!c) return;
+    try {
+      if (auto xr = c.XamlRoot()) {
+        for (auto const& popup : VisualTreeHelper::GetOpenPopupsForXamlRoot(xr)) {
+          popup.RequestedTheme(ElementTheme::Dark);
+          applyWin11ThemeResources(popup);
+          if (auto child = popup.Child().try_as<FrameworkElement>()) {
+            child.RequestedTheme(ElementTheme::Dark);
+            applyWin11ThemeResources(child);
+            stylePopupBorderTree(child);
+          }
+        }
+      }
+      uint32_t n = c.Items().Size();
+      for (uint32_t i = 0; i < n; ++i) {
+        if (auto item = c.ContainerFromIndex((int32_t)i).try_as<ComboBoxItem>()) {
+          item.RequestedTheme(ElementTheme::Dark);
+          item.FontFamily(c.FontFamily());
+          item.FontSize(c.FontSize());
+        }
+      }
+    } catch (...) {}
+  });
   cb.SelectionChanged([id](auto&&, auto&&) {
     if (auto c = getObj<ComboBox>(id)) emitEvent(id, WINHX_EVT_COMBO_CHANGED, std::to_string(c.SelectedIndex()));
   });
