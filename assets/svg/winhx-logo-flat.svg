@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Flat" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 301.96 301.96">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #fff;
+      }
+
+      .cls-2 {
+        fill: #fff0dc;
+      }
+
+      .cls-3 {
+        fill: #ffe0b8;
+      }
+
+      .cls-4 {
+        fill: none;
+      }
+
+      .cls-5 {
+        fill: #f08300;
+      }
+
+      .cls-6 {
+        clip-path: url(#clippath);
+      }
+    </style>
+    <clipPath id="clippath">
+      <rect class="cls-4" width="301.96" height="301.96" rx="18.79" ry="18.79"/>
+    </clipPath>
+  </defs>
+  <g id="Win">
+    <g class="cls-6">
+      <g>
+        <rect class="cls-5" width="144.09" height="144.09"/>
+        <rect class="cls-5" x="157.87" width="144.09" height="144.09"/>
+        <rect class="cls-5" y="157.87" width="144.09" height="144.09"/>
+        <rect class="cls-5" x="157.87" y="157.87" width="144.09" height="144.09"/>
+      </g>
+    </g>
+  </g>
+  <g id="Hx">
+    <g id="Haxe_TopLeft" data-name="Haxe TopLeft">
+      <polygon id="path24_Haxe_TopLeft" data-name="path24 Haxe TopLeft" class="cls-1" points="144.09 55.79 80.34 49.97 24.9 24.9 87.94 24.9 144.09 52.95 144.09 55.79"/>
+      <polygon id="path34_Haxe_TopLeft" data-name="path34 Haxe TopLeft" class="cls-1" points="55.7 144.09 49.33 83.2 24.9 24.9 24.9 87.94 52.99 144.09 55.7 144.09"/>
+      <polygon id="path16_Haxe_TopLeft" data-name="path16 Haxe TopLeft" class="cls-1" points="24.9 24.9 144.09 54.7 144.09 144.09 54.71 144.09 24.9 24.97 24.9 24.9"/>
+      <polygon id="path14_Haxe_TopLeft" data-name="path14 Haxe TopLeft" class="cls-2" points="144.09 144.09 144.09 63.31 63.31 144.09 144.09 144.09"/>
+    </g>
+    <g id="Haxe_TopRight" data-name="Haxe TopRight">
+      <polygon id="path26_Haxe_TopRight" data-name="path26 Haxe TopRight" class="cls-1" points="157.87 55.62 225.84 47.75 277.06 24.9 214.01 24.9 157.87 52.95 157.87 55.62"/>
+      <polygon id="path36_Haxe_TopRight" data-name="path36 Haxe TopRight" class="cls-3" points="246.45 144.09 254.63 82.46 277.05 24.9 277.05 87.94 248.97 144.09 246.45 144.09"/>
+      <polygon id="path18_Haxe_TopRight" data-name="path18 Haxe TopRight" class="cls-3" points="277.06 24.9 247.26 144.09 157.87 144.09 157.87 54.7 277.06 24.97 277.06 24.9"/>
+      <polygon id="path14_Haxe_TopRight" data-name="path14 Haxe TopRight" class="cls-2" points="157.87 144.09 238.65 144.09 157.87 63.29 157.87 144.09"/>
+    </g>
+    <g id="Haxe_BottomLeft" data-name="Haxe BottomLeft">
+      <polygon id="path30_Haxe_BottomLeft" data-name="path30 Haxe BottomLeft" class="cls-3" points="144.09 246.28 87.94 252.31 24.9 277.05 87.94 277.05 144.09 248.95 144.09 246.28"/>
+      <polygon id="path32_Haxe_BottomLeft" data-name="path32 Haxe BottomLeft" class="cls-1" points="55.55 157.87 47.11 224.99 24.9 277.05 24.9 214.02 52.96 157.87 55.55 157.87"/>
+      <polygon id="path22_Haxe_BottomLeft" data-name="path22 Haxe BottomLeft" class="cls-1" points="24.9 277.05 54.7 157.87 144.09 157.87 144.09 247.19 24.9 276.93 24.9 277.05"/>
+      <polygon id="path14_Haxe_BottomLeft" data-name="path14 Haxe BottomLeft" class="cls-2" points="144.09 157.87 63.31 157.87 144.09 238.65 144.09 157.87"/>
+    </g>
+    <g id="Haxe_BottomRight" data-name="Haxe BottomRight">
+      <polygon id="path28_Haxe_BottomRight" data-name="path28 Haxe BottomRight" class="cls-2" points="157.87 246.36 214.01 253.04 277.06 277.05 214.01 277.05 157.87 248.95 157.87 246.36"/>
+      <polygon id="path38_Haxe_BottomRight" data-name="path38 Haxe BottomRight" class="cls-3" points="246.14 157.87 251.68 220.56 277.05 277.05 277.05 214.02 248.99 157.87 246.14 157.87"/>
+      <polygon id="path20_Haxe_BottomRight" data-name="path20 Haxe BottomRight" class="cls-3" points="277.06 277.05 157.87 247.26 157.87 157.87 247.26 157.87 277.06 276.93 277.06 277.05"/>
+      <polygon id="path14_Haxe_BottomRight" data-name="path14 Haxe BottomRight" class="cls-2" points="157.87 157.87 157.87 238.65 238.64 157.87 157.87 157.87"/>
+    </g>
+  </g>
+</svg>
