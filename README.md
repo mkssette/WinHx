@@ -1,4 +1,4 @@
-![WinHx](assets/png/flat/icon-128.png)
+![WinHx](assets/png/icon/icon-128.png)
 
 # WinHx
 
