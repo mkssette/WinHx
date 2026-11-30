@@ -8,7 +8,7 @@
   "releasenote": "Initial 1.0.0 release: WinUI XAML Islands controls, NavigationView subpages & BreadcrumbBar, Fluent Dark styling, Classic/Modern TitleBar modes, custom fonts, image backgrounds, and CLI project templates.",
   "classPath": "src",
   "main": "winhx.cli.Run",
-  "contributors": ["Mikassette"],
+  "contributors": ["mkssette"],
   "dependencies": {
     "hxcpp": ""
   }
