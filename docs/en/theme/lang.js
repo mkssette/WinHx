@@ -1,8 +1,9 @@
 (function () {
   var isEs = document.documentElement.lang === "es";
   var root = typeof path_to_root === "string" ? path_to_root : "./";
-  var seg = window.location.pathname.replace(/\/+$/, "").split("/").pop() || "";
-  var file = (!seg || (isEs && seg === "es")) ? "index.html" : (seg.endsWith(".html") ? seg : seg + ".html");
+  var path = window.location.pathname;
+  var last = path.endsWith("/") ? "" : (path.split("/").pop() || "");
+  var file = last.endsWith(".html") ? last : "index.html";
 
   var enUrl = isEs ? root + "../" + file : root + file;
   var esUrl = isEs ? root + file : root + "es/" + file;
