@@ -4,11 +4,22 @@ import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 import winhx.layout.StackPanel;
 
+/**
+ * Header trail showing the path to the current page (like Settings > Audio > Output) plus an optional subtitle.
+ * Clicking any earlier step fires onItemClick with that step's index so you can jump back.
+ */
 class BreadcrumbBar extends StackPanel
 {
+  /** Fires when the user clicks an earlier step in the trail, passing its index starting at 0. */
   public var onItemClick:Null<Int->Void> = null;
+
+  /** Text size of the breadcrumb titles. */
   public var fontSize:Float;
+
+  /** Font family used for the breadcrumb titles. */
   public var fontFamily:String = "";
+
+  /** Whether breadcrumb titles are bold. */
   public var fontBold:Bool = true;
 
   final trailRow:StackPanel;
@@ -30,6 +41,7 @@ class BreadcrumbBar extends StackPanel
     add(subtitleText);
   }
 
+  /** Updates the trail with a list of page titles from root to current, and an optional subtitle underneath. */
   public function setItems(titles:Array<String>, ?subtitle:String):BreadcrumbBar
   {
     trailRow.clear();

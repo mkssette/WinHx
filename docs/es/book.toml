@@ -1,0 +1,15 @@
+[book]
+title = "WinHx"
+authors = ["Mikassette"]
+language = "es"
+src = "src"
+
+[build]
+build-dir = "../../export/docs/es"
+
+[output.html]
+default-theme = "coal"
+preferred-dark-theme = "coal"
+git-repository-url = "https://github.com/mkssette/WinHx"
+additional-css = ["theme/winhx.css"]
+additional-js = ["theme/lang.js"]

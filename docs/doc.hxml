@@ -1,0 +1,37 @@
+-cp src
+-cpp export
+--no-output
+-D windows
+-D HXCPP_M64
+-D doc-gen
+-xml export/windows.xml
+
+winhx.WinHx
+winhx.core.Widget
+winhx.core.NavPage
+winhx.core.RgbaImage
+winhx.core.WinHxEvent
+winhx.core.WindowBackdrop
+winhx.core.WindowTitleBar
+winhx.layout.Border
+winhx.layout.Grid
+winhx.layout.ScrollViewer
+winhx.layout.StackPanel
+winhx.controls.BreadcrumbBar
+winhx.controls.Button
+winhx.controls.ButtonKind
+winhx.controls.Canvas
+winhx.controls.CheckBox
+winhx.controls.ComboBox
+winhx.controls.Icon
+winhx.controls.NavView
+winhx.controls.ProgressBar
+winhx.controls.Slider
+winhx.controls.TextBlock
+winhx.controls.TextBox
+winhx.controls.ToggleSwitch
+winhx.controls.WinSymbol
+
+--next
+--interp
+-cmd haxelib run dox -i export/windows.xml -o export/docs/api -theme default -t docs/dox-theme/templates -res docs/dox-theme/resources --title "WinHx API Reference" --toplevel-package winhx --keep-field-order -in "^winhx" -ex "^winhx\.backend" -ex "^winhx\.cli" -D version 1.0.0 -D source-path https://github.com/mkssette/WinHx/blob/main/src/ -D themeColor 0x181A22 -D textColor 0xFFFFFF -D website https://github.com/mkssette/WinHx -D description "Haxe class and method reference for WinHx."

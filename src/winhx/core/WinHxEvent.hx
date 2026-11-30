@@ -1,8 +1,6 @@
 package winhx.core;
 
-/**
- * Native callback event codes dispatched from WinHx XAML Islands controls.
- */
+/** Event IDs sent back from native Windows controls to Haxe callbacks. */
 enum abstract WinHxEvent(Int) from Int to Int
 {
   var Click = 1;

@@ -4,8 +4,12 @@ import cpp.ConstCharStar;
 import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 
+/**
+ * Static read-only text label.
+ */
 class TextBlock extends Widget
 {
+  /** Text currently shown by the label. Assign a new string to update it. */
   public var text(get, set):String;
 
   public function new(text:String = "")

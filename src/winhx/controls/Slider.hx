@@ -5,9 +5,15 @@ import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 
+/**
+ * Draggable horizontal slider for picking numeric values inside a min/max range.
+ */
 class Slider extends Widget
 {
+  /** Current slider number. Setting this moves the thumb. */
   public var value(get, set):Float;
+
+  /** Fires continuously as the user drags the slider. */
   public var onChange:Null<Float->Void> = null;
 
   public function new(minVal:Float = 0.0, maxVal:Float = 100.0, initial:Float = 0.0, step:Float = 1.0, ?onChange:Float->Void)

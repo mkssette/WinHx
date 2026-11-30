@@ -1,0 +1,2 @@
+<link href="::api.config.rootPath::winhx-docs.css" rel="stylesheet" />
+<script>if (!localStorage.theme) localStorage.theme = "dark";</script>

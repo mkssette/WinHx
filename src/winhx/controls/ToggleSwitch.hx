@@ -5,9 +5,15 @@ import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 
+/**
+ * On/off switch control with a header label.
+ */
 class ToggleSwitch extends Widget
 {
+  /** True when switched on, false when off. */
   public var checked(get, set):Bool;
+
+  /** Fires when the user flips the switch. */
   public var onChange:Null<Bool->Void> = null;
 
   public function new(label:String, initial:Bool = false, ?onChange:Bool->Void)

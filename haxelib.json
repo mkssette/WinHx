@@ -1,11 +1,15 @@
 {
   "name": "winhx",
-  "url": "",
+  "url": "https://github.com/mkssette/WinHx",
   "license": "MIT",
-  "tags": ["windows", "winui", "xaml", "desktop"],
+  "tags": ["windows", "winui", "xaml", "desktop", "gui", "cpp"],
   "description": "Native Windows WinUI (XAML Islands) + Win32 bindings for Haxe hxcpp.",
   "version": "1.0.0",
+  "releasenote": "Initial 1.0.0 release: WinUI XAML Islands controls, NavigationView subpages & BreadcrumbBar, Fluent Dark styling, Classic/Modern TitleBar modes, custom fonts, image backgrounds, and CLI project templates.",
   "classPath": "src",
   "main": "winhx.cli.Run",
-  "contributors": ["Mikassette"]
+  "contributors": ["Mikassette"],
+  "dependencies": {
+    "hxcpp": ""
+  }
 }

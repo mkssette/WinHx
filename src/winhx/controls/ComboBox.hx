@@ -5,11 +5,21 @@ import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 
+/**
+ * Dropdown menu for picking one option from a list of strings.
+ */
 class ComboBox extends Widget
 {
+  /** List of choices currently loaded in the dropdown. */
   public var items:Array<String> = [];
+
+  /** Zero-based index of the currently selected option. */
   public var selectedIndex(get, set):Int;
+
+  /** String text of the currently selected option. */
   public var selectedValue(get, never):String;
+
+  /** Fires when the user picks a different item, passing (index, text). */
   public var onChange:Null<Int->String->Void> = null;
 
   public function new(items:Array<String>, initialIndex:Int = 0, ?onChange:Int->String->Void)
@@ -26,6 +36,7 @@ class ComboBox extends Widget
     });
   }
 
+  /** Replaces all options in the dropdown and selects selectIdx. Empty arrays default to a "(none)" placeholder. */
   public function setItems(newItems:Array<String>, selectIdx:Int = 0):Void
   {
     items = newItems.length > 0 ? newItems : ["(none)"];

@@ -5,9 +5,15 @@ import winhx.backend.WinHxNative;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 
+/**
+ * Standard checkbox with a label next to it.
+ */
 class CheckBox extends Widget
 {
+  /** Whether the box is currently ticked. */
   public var checked(get, set):Bool;
+
+  /** Fires when the user checks or unchecks the box. */
   public var onChange:Null<Bool->Void> = null;
 
   public function new(label:String, initial:Bool = false, ?onChange:Bool->Void)
