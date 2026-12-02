@@ -27,3 +27,7 @@ demo/.haxelib/
 *.suo
 Thumbs.db
 .DS_Store
+
+# CPP Stuff
+.vscode/cpptools-cache/
+
