@@ -1,5 +1,6 @@
 package winhx.core;
 
+import winhx.WinHx;
 import winhx.backend.WinHxNative;
 
 /** Horizontal alignment options inside a parent container. */
@@ -142,5 +143,11 @@ class Widget
   {
     WinHxNative.gridSetCell(handle, row, col, rowSpan, colSpan);
     return this;
+  }
+
+  public function dispose():Void
+  {
+    WinHx.unregisterHandler(handle);
+    WinHxNative.dispose(handle);
   }
 }

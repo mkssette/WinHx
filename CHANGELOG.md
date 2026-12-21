@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (2026-12-08)
+
+- Added `MediaControls` (`winhx.media.MediaControls`) for Windows System Media Transport Controls (SMTC): playback status, media buttons, music/video metadata, album art thumbnails (file, `Bytes`, `RgbaImage`), timeline seeking, shuffle, repeat, and playback rate
+- Registered explicit process/window AppUserModelID (`HKCU\Software\Classes\AppUserModelId`) for unpackaged Win32 SMTC app identity
+- Organized examples under `demos/` (`demos/demo/` and `demos/mini_player/` with `MediaControls` integration)
+
 ## 1.0.0 (2026-11-29)
 
 - Initial release with WinUI XAML Islands + Win32 bindings for Haxe `hxcpp`

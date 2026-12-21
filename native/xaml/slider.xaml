@@ -63,8 +63,8 @@
         <Thumb x:Name="HorizontalThumb" Grid.RowSpan="3" Grid.Column="1" Width="20" Height="20" DataContext="{TemplateBinding Value}" Background="{ThemeResource SliderThumbBackground}">
           <Thumb.Template>
             <ControlTemplate TargetType="Thumb">
-              <Border Width="20" Height="20" CornerRadius="10" Background="#FF454545" BorderBrush="#28FFFFFF" BorderThickness="1">
-                <Ellipse Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{TemplateBinding Background}"/>
+              <Border Width="20" Height="20" CornerRadius="10" Background="{ThemeResource SliderThumbOuterBackground}" BorderBrush="{ThemeResource SliderThumbOuterBorderBrush}" BorderThickness="1">
+                <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{TemplateBinding Background}"/>
               </Border>
             </ControlTemplate>
           </Thumb.Template>

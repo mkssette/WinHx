@@ -34,4 +34,4 @@ winhx.controls.WinSymbol
 
 --next
 --interp
--cmd haxelib run dox -i export/windows.xml -o export/docs/api -theme default -t docs/dox-theme/templates -res docs/dox-theme/resources --title "WinHx API Reference" --toplevel-package winhx --keep-field-order -in "^winhx" -ex "^winhx\.backend" -ex "^winhx\.cli" -D version 1.0.0 -D source-path https://github.com/mkssette/WinHx/blob/main/src/ -D themeColor 0x181A22 -D textColor 0xFFFFFF -D website https://github.com/mkssette/WinHx -D description "Haxe class and method reference for WinHx."
+-cmd haxelib run dox -i export/windows.xml -o export/docs/api -theme default -t docs/dox-theme/templates -res docs/dox-theme/resources --title "WinHx API Reference" --toplevel-package winhx --keep-field-order -in "^winhx" -ex "^winhx\.backend" -ex "^winhx\.cli" -D version 1.0.1 -D source-path https://github.com/mkssette/WinHx/blob/main/src/ -D themeColor 0x181A22 -D textColor 0xFFFFFF -D website https://github.com/mkssette/WinHx -D description "Haxe class and method reference for WinHx."

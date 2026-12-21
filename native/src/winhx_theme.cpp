@@ -11,7 +11,8 @@ AccentPalette queryUserAccentPalette() {
   try {
     Windows::UI::ViewManagement::UISettings ui;
     auto bg = ui.GetColorValue(Windows::UI::ViewManagement::UIColorType::Background);
-    p.systemDark = bg.R < 128;
+    bool sysDark = bg.R < 128;
+    p.systemDark = (g_themeMode == 2) ? true : ((g_themeMode == 1) ? false : sysDark);
 
     auto cAcc = ui.GetColorValue(Windows::UI::ViewManagement::UIColorType::Accent);
     auto cL1  = ui.GetColorValue(Windows::UI::ViewManagement::UIColorType::AccentLight1);
@@ -29,11 +30,35 @@ AccentPalette queryUserAccentPalette() {
 
     double lum = 0.299 * cL2.R + 0.587 * cL2.G + 0.114 * cL2.B;
     p.onAccentLight2 = lum > 145.0 ? 0xFF0A131A : 0xFFFFFFFF;
+    return p;
   } catch (...) {}
+
+  unsigned char buf[32]{};
+  DWORD sz = sizeof(buf);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette", RRF_RT_REG_BINARY, nullptr, buf, &sz) == ERROR_SUCCESS && sz >= 24) {
+    auto rgba = [&](int idx) -> unsigned int {
+      const unsigned char* c = buf + idx * 4;
+      return (0xFFu << 24) | ((unsigned int)c[0] << 16) | ((unsigned int)c[1] << 8) | (unsigned int)c[2];
+    };
+    p.light3 = rgba(0);
+    p.light2 = rgba(1);
+    p.light1 = rgba(2);
+    p.accent = rgba(3);
+    p.dark1  = rgba(4);
+    p.dark2  = rgba(5);
+    double lum = 0.299 * buf[4] + 0.587 * buf[5] + 0.114 * buf[6];
+    p.onAccentLight2 = lum > 145.0 ? 0xFF0A131A : 0xFFFFFFFF;
+  }
+  DWORD lightTheme = 0;
+  sz = sizeof(lightTheme);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &lightTheme, &sz) == ERROR_SUCCESS) {
+    bool sysDark = lightTheme == 0;
+    p.systemDark = (g_themeMode == 2) ? true : ((g_themeMode == 1) ? false : sysDark);
+  }
   return p;
 }
 
-static void setResBrush(ResourceDictionary const& res, const wchar_t* key, unsigned int argb) {
+void setResBrush(ResourceDictionary const& res, const wchar_t* key, unsigned int argb) {
   try {
     auto k = box_value(key);
     if (res.HasKey(k)) {
@@ -70,44 +95,89 @@ void applyForegroundRecursive(IInspectable const& obj, Brush const& brush) {
   if (auto vb = obj.try_as<Viewbox>()) { applyForegroundRecursive(vb.Child(), brush); }
 }
 
-static void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int over, unsigned int pressed, unsigned int fg) {
+void applyButtonStateBrushes(Button const& btn, ButtonBrushSet const& s) {
   if (!btn) return;
   try {
     auto res = btn.Resources();
-    auto fgBrush = makeBrush(fg);
-    bool transparentBg = ((bg >> 24) & 0xFF) == 0;
-    btn.Background(makeBrush(bg));
+    auto fgBrush = makeBrush(s.fg);
+    btn.Background(makeBrush(s.bg));
     btn.Foreground(fgBrush);
-    if (transparentBg) {
-      btn.BorderThickness(Thickness{ 0, 0, 0, 0 });
-      btn.BorderBrush(makeBrush(0x00000000));
-      setResBrush(res, L"ButtonBackground", 0x00000000);
-      setResBrush(res, L"ButtonBackgroundPointerOver", 0x10FFFFFF);
-      setResBrush(res, L"ButtonBackgroundPressed", 0x08FFFFFF);
-      setResBrush(res, L"ButtonForeground", fg);
-      setResBrush(res, L"ButtonForegroundPointerOver", 0xFFFFFFFF);
-      setResBrush(res, L"ButtonForegroundPressed", 0x99FFFFFF);
-      setResBrush(res, L"ButtonBorderBrush", 0x00000000);
-      setResBrush(res, L"ButtonBorderBrushPointerOver", 0x00000000);
-      setResBrush(res, L"ButtonBorderBrushPressed", 0x00000000);
-    } else {
-      unsigned int disabledBg = (0x55u << 24) | (bg & 0x00FFFFFFu);
-      unsigned int disabledFg = (0x88u << 24) | (fg & 0x00FFFFFFu);
-      btn.BorderBrush(makeBrush(0x28FFFFFF));
-      setResBrush(res, L"ButtonBackground", bg);
-      setResBrush(res, L"ButtonBackgroundPointerOver", over);
-      setResBrush(res, L"ButtonBackgroundPressed", pressed);
-      setResBrush(res, L"ButtonBackgroundDisabled", disabledBg);
-      setResBrush(res, L"ButtonForeground", fg);
-      setResBrush(res, L"ButtonForegroundPointerOver", fg);
-      setResBrush(res, L"ButtonForegroundPressed", fg);
-      setResBrush(res, L"ButtonForegroundDisabled", disabledFg);
-      setResBrush(res, L"ButtonBorderBrush", 0x30FFFFFF);
-      setResBrush(res, L"ButtonBorderBrushPointerOver", 0x44FFFFFF);
-      setResBrush(res, L"ButtonBorderBrushDisabled", 0x18FFFFFF);
+    btn.BorderBrush(makeBrush(s.border));
+
+    const struct {
+      const wchar_t* key;
+      unsigned int val;
+    } entries[] = {
+      { L"ButtonBackground", s.bg },
+      { L"ButtonBackgroundPointerOver", s.bgOver },
+      { L"ButtonBackgroundPressed", s.bgPressed },
+      { L"ButtonBackgroundDisabled", s.bgDisabled },
+      { L"ButtonBorderBrush", s.border },
+      { L"ButtonBorderBrushPointerOver", s.borderOver },
+      { L"ButtonBorderBrushPressed", s.borderPressed },
+      { L"ButtonBorderBrushDisabled", s.borderDisabled },
+      { L"ButtonForeground", s.fg },
+      { L"ButtonForegroundPointerOver", s.fgOver },
+      { L"ButtonForegroundPressed", s.fgPressed },
+      { L"ButtonForegroundDisabled", s.fgDisabled },
+    };
+    for (auto const& e : entries) {
+      setResBrush(res, e.key, e.val);
     }
     applyForegroundRecursive(btn.Content(), fgBrush);
   } catch (...) {}
+}
+
+void applyStandardButtonBrushes(Button const& btn, bool dark) {
+  unsigned int fg = dark ? 0xFFFFFFFFu : 0xE4000000u;
+  applyButtonStateBrushes(btn, {
+    dark ? 0x0FFFFFFFu : 0xB3FFFFFFu,
+    dark ? 0x16FFFFFFu : 0x80F9F9F9u,
+    dark ? 0x0AFFFFFFu : 0x4DF3F3F3u,
+    dark ? 0x07FFFFFFu : 0x4DF9F9F9u,
+    dark ? 0x18FFFFFFu : 0x0F000000u,
+    dark ? 0x24FFFFFFu : 0x18000000u,
+    dark ? 0x14FFFFFFu : 0x0A000000u,
+    dark ? 0x12FFFFFFu : 0x0A000000u,
+    fg,
+    fg,
+    dark ? 0xD0FFFFFFu : 0x9E000000u,
+    dark ? 0x5DFFFFFFu : 0x5C000000u
+  });
+}
+
+void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int over, unsigned int pressed, unsigned int fg) {
+  if (!btn) return;
+  bool dark = queryUserAccentPalette().systemDark;
+  bool transparentBg = ((bg >> 24) & 0xFF) == 0;
+  if (transparentBg) {
+    btn.BorderThickness(Thickness{ 0, 0, 0, 0 });
+    applyButtonStateBrushes(btn, {
+      0x00000000,
+      dark ? 0x10FFFFFFu : 0x0A000000u,
+      dark ? 0x08FFFFFFu : 0x06000000u,
+      0x00000000,
+      0x00000000, 0x00000000, 0x00000000, 0x00000000,
+      fg,
+      fg,
+      (0xA8u << 24) | (fg & 0x00FFFFFFu),
+      (0x66u << 24) | (fg & 0x00FFFFFFu)
+    });
+    return;
+  }
+
+  unsigned int brd = dark ? 0x1EFFFFFFu : 0x18000000u;
+  unsigned int brdOver = dark ? 0x2EFFFFFFu : 0x24000000u;
+  unsigned int brdPress = dark ? 0x14FFFFFFu : 0x10000000u;
+  unsigned int brdDis = dark ? 0x12FFFFFFu : 0x0E000000u;
+  unsigned int disabledBg = (0x55u << 24) | (bg & 0x00FFFFFFu);
+  unsigned int disabledFg = (0x88u << 24) | (fg & 0x00FFFFFFu);
+  btn.BorderThickness(Thickness{ 1, 1, 1, 1 });
+  applyButtonStateBrushes(btn, {
+    bg, over, pressed, disabledBg,
+    brd, brdOver, brdPress, brdDis,
+    fg, fg, fg, disabledFg
+  });
 }
 
 static void applyAutoButtonColor(Button const& btn, unsigned int bgArgb, bool hasFg, unsigned int fgArgb) {
@@ -125,14 +195,18 @@ static void applyAutoButtonColor(Button const& btn, unsigned int bgArgb, bool ha
 }
 
 void applyAccentButtonBrushes(Button const& btn, AccentPalette const& pal) {
-  applyButtonBrushes(btn, pal.light2, pal.light3, pal.light1, pal.onAccentLight2);
+  if (pal.systemDark) {
+    applyButtonBrushes(btn, pal.light2, pal.light3, pal.light1, pal.onAccentLight2);
+  } else {
+    applyButtonBrushes(btn, pal.dark1, pal.accent, pal.dark2, 0xFFFFFFFF);
+  }
 }
 
 Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackdrop) {
   try {
     bool useHost = hostBackdrop && detectWindowsBuild() >= 22000;
     unsigned int fallbackArgb = useHost
-      ? ((0x66u << 24) | (tintArgb & 0x00FFFFFFu))
+      ? ((0xE6u << 24) | (tintArgb & 0x00FFFFFFu))
       : tintArgb;
     AcrylicBrush ab;
     ab.BackgroundSource(useHost ? AcrylicBackgroundSource::HostBackdrop : AcrylicBackgroundSource::Backdrop);
@@ -147,7 +221,7 @@ Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackd
 
 void applyWindowBackdrop(HWND hwnd, int mode) {
   int build = detectWindowsBuild();
-  BOOL dark = TRUE;
+  BOOL dark = queryUserAccentPalette().systemDark ? TRUE : FALSE;
   if (build >= 19041) {
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
   } else if (build >= 17763) {
@@ -160,38 +234,66 @@ void applyWindowBackdrop(HWND hwnd, int mode) {
     int backdrop = mode == 1 ? 2 : (mode == 2 ? 3 : (mode == 3 ? 4 : 1));
     DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &backdrop, sizeof(backdrop));
   } else if (build >= 22000) {
-    MARGINS margins = mode > 0 ? MARGINS{ -1, -1, -1, -1 } : MARGINS{ 0, 0, 0, 0 };
+    bool useMica = (mode == 1 || mode == 3);
+    MARGINS margins = useMica ? MARGINS{ -1, -1, -1, -1 } : MARGINS{ 0, 0, 0, 0 };
     DwmExtendFrameIntoClientArea(hwnd, &margins);
-    BOOL mica = mode > 0 ? TRUE : FALSE;
+    BOOL mica = useMica ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, 1029 /* Win11 21H2 DWMWA_MICA_EFFECT */, &mica, sizeof(mica));
   }
 }
 
-static std::wstring loadEmbeddedXaml(int resId) {
+static bool loadEmbeddedResource(int resId, const void** outPtr, DWORD* outSize) {
   HMODULE hMod = GetModuleHandleW(nullptr);
   HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW(10));
-  if (!hRes) return L"";
+  if (!hRes) return false;
   HGLOBAL hData = LoadResource(hMod, hRes);
-  if (!hData) return L"";
+  if (!hData) return false;
   DWORD size = SizeofResource(hMod, hRes);
-  const char* ptr = static_cast<const char*>(LockResource(hData));
-  if (!ptr || size == 0) return L"";
-  std::string utf8(ptr, ptr + size);
+  const void* ptr = LockResource(hData);
+  if (!ptr || size == 0) return false;
+  *outPtr = ptr;
+  *outSize = size;
+  return true;
+}
+
+static std::wstring loadEmbeddedXaml(int resId) {
+  const void* ptr = nullptr;
+  DWORD size = 0;
+  if (!loadEmbeddedResource(resId, &ptr, &size)) return L"";
+  const char* ch = static_cast<const char*>(ptr);
+  std::string utf8(ch, ch + size);
   if (utf8.size() >= 3 && (unsigned char)utf8[0] == 0xEF && (unsigned char)utf8[1] == 0xBB && (unsigned char)utf8[2] == 0xBF) {
     utf8.erase(0, 3);
   }
   return toWide(utf8.c_str());
 }
 
+static std::unordered_map<int, IInspectable> s_xamlCache;
+
+void clearXamlCache() {
+  s_xamlCache.clear();
+}
+
+template<typename T>
+static T loadCachedXaml(int resId) {
+  auto it = s_xamlCache.find(resId);
+  if (it != s_xamlCache.end()) return it->second.try_as<T>();
+  std::wstring xaml = loadEmbeddedXaml(resId);
+  if (xaml.empty()) return T{ nullptr };
+  try {
+    auto obj = XamlReader::Load(hstring(xaml));
+    s_xamlCache[resId] = obj;
+    return obj.try_as<T>();
+  } catch (...) {
+    return T{ nullptr };
+  }
+}
+
 static void applyControlTemplate(Control const& ctrl, int resId) {
   if (!ctrl) return;
-  try {
-    std::wstring xaml = loadEmbeddedXaml(resId);
-    if (xaml.empty()) return;
-    if (auto tmpl = XamlReader::Load(hstring(xaml)).try_as<ControlTemplate>()) {
-      ctrl.Template(tmpl);
-    }
-  } catch (...) {}
+  if (auto tmpl = loadCachedXaml<ControlTemplate>(resId)) {
+    try { ctrl.Template(tmpl); } catch (...) {}
+  }
 }
 
 void applyWin11SliderTemplate(Slider const& sl) {
@@ -206,47 +308,31 @@ void applyWin11CheckBoxTemplate(CheckBox const& cb) {
   applyControlTemplate(cb, 103);
 }
 
-static Style s_win11ScrollBarStyle{ nullptr };
-
-static Style getWin11ScrollBarStyle() {
-  if (s_win11ScrollBarStyle) return s_win11ScrollBarStyle;
-  try {
-    std::wstring xaml = loadEmbeddedXaml(105);
-    if (!xaml.empty()) {
-      s_win11ScrollBarStyle = XamlReader::Load(hstring(xaml)).try_as<Style>();
-    }
-  } catch (...) {}
-  return s_win11ScrollBarStyle;
-}
-
 void applyWin11TextBoxTemplate(TextBox const& tb) {
   applyControlTemplate(tb, 104);
 }
 
-static Style s_win11ComboBoxItemStyle{ nullptr };
-
 void applyWin11ComboBoxStyle(ComboBox const& cb) {
   if (!cb) return;
-  try {
-    if (!s_win11ComboBoxItemStyle) {
-      std::wstring xaml = loadEmbeddedXaml(106);
-      if (!xaml.empty()) {
-        s_win11ComboBoxItemStyle = XamlReader::Load(hstring(xaml)).try_as<Style>();
-      }
-    }
-    if (s_win11ComboBoxItemStyle) {
-      cb.ItemContainerStyle(s_win11ComboBoxItemStyle);
-    }
-  } catch (...) {}
+  if (auto style = loadCachedXaml<Style>(106)) {
+    try { cb.ItemContainerStyle(style); } catch (...) {}
+  }
 }
 
-static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette const& pal) {
+static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette const& pal, bool dark) {
   if (!res) return;
   auto setBrush = [&](const wchar_t* key, unsigned int argb) {
     setResBrush(res, key, argb);
   };
 
+  unsigned int acc = dark ? pal.light2 : pal.dark1;
+  unsigned int accOver = dark ? pal.light3 : pal.accent;
+  unsigned int accPress = dark ? pal.light1 : pal.dark2;
+  unsigned int onAcc = dark ? pal.onAccentLight2 : 0xFFFFFFFF;
+
   try {
+    res.Insert(box_value(L"ControlCornerRadius"), box_value(CornerRadius{ 4, 4, 4, 4 }));
+    res.Insert(box_value(L"OverlayCornerRadius"), box_value(CornerRadius{ 8, 8, 8, 8 }));
     res.Insert(box_value(L"SystemAccentColor"), box_value(argbColor(pal.accent)));
     res.Insert(box_value(L"SystemAccentColorLight1"), box_value(argbColor(pal.light1)));
     res.Insert(box_value(L"SystemAccentColorLight2"), box_value(argbColor(pal.light2)));
@@ -254,156 +340,176 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
     res.Insert(box_value(L"SystemAccentColorDark1"), box_value(argbColor(pal.dark1)));
     res.Insert(box_value(L"SystemAccentColorDark2"), box_value(argbColor(pal.dark2)));
 
-    res.Insert(box_value(L"SystemBaseHighColor"), box_value(argbColor(0xFFFFFFFF)));
-    res.Insert(box_value(L"SystemBaseMediumHighColor"), box_value(argbColor(0xCCFFFFFF)));
-    res.Insert(box_value(L"SystemBaseMediumColor"), box_value(argbColor(0x99FFFFFF)));
-    res.Insert(box_value(L"SystemBaseMediumLowColor"), box_value(argbColor(0x66FFFFFF)));
-    res.Insert(box_value(L"SystemBaseLowColor"), box_value(argbColor(0x33FFFFFF)));
-    res.Insert(box_value(L"SystemAltHighColor"), box_value(argbColor(0xFF000000)));
-    res.Insert(box_value(L"SystemAltMediumHighColor"), box_value(argbColor(0xCC000000)));
-    res.Insert(box_value(L"SystemAltMediumColor"), box_value(argbColor(0x99000000)));
-    res.Insert(box_value(L"SystemAltMediumLowColor"), box_value(argbColor(0x66000000)));
-    res.Insert(box_value(L"SystemAltLowColor"), box_value(argbColor(0x33000000)));
-    res.Insert(box_value(L"SystemChromeMediumColor"), box_value(argbColor(0xFF1F1F26)));
-    res.Insert(box_value(L"SystemChromeLowColor"), box_value(argbColor(0xFF17171D)));
-    res.Insert(box_value(L"SystemListLowColor"), box_value(argbColor(0x19FFFFFF)));
-    res.Insert(box_value(L"SystemListMediumColor"), box_value(argbColor(0x33FFFFFF)));
+    res.Insert(box_value(L"SystemBaseHighColor"), box_value(argbColor(dark ? 0xFFFFFFFF : 0xFF000000)));
+    res.Insert(box_value(L"SystemBaseMediumHighColor"), box_value(argbColor(dark ? 0xCCFFFFFF : 0xCC000000)));
+    res.Insert(box_value(L"SystemBaseMediumColor"), box_value(argbColor(dark ? 0x99FFFFFF : 0x99000000)));
+    res.Insert(box_value(L"SystemBaseMediumLowColor"), box_value(argbColor(dark ? 0x66FFFFFF : 0x66000000)));
+    res.Insert(box_value(L"SystemBaseLowColor"), box_value(argbColor(dark ? 0x33FFFFFF : 0x33000000)));
+    res.Insert(box_value(L"SystemAltHighColor"), box_value(argbColor(dark ? 0xFF000000 : 0xFFFFFFFF)));
+    res.Insert(box_value(L"SystemAltMediumHighColor"), box_value(argbColor(dark ? 0xCC000000 : 0xCCFFFFFF)));
+    res.Insert(box_value(L"SystemAltMediumColor"), box_value(argbColor(dark ? 0x99000000 : 0x99FFFFFF)));
+    res.Insert(box_value(L"SystemAltMediumLowColor"), box_value(argbColor(dark ? 0x66000000 : 0x66FFFFFF)));
+    res.Insert(box_value(L"SystemAltLowColor"), box_value(argbColor(dark ? 0x33000000 : 0x33FFFFFF)));
+    res.Insert(box_value(L"SystemChromeMediumColor"), box_value(argbColor(dark ? 0xFF1F1F26 : 0xFFF3F3F3)));
+    res.Insert(box_value(L"SystemChromeLowColor"), box_value(argbColor(dark ? 0xFF17171D : 0xFFF9F9F9)));
+    res.Insert(box_value(L"SystemListLowColor"), box_value(argbColor(dark ? 0x19FFFFFF : 0x19000000)));
+    res.Insert(box_value(L"SystemListMediumColor"), box_value(argbColor(dark ? 0x33FFFFFF : 0x33000000)));
   } catch (...) {}
 
-  setBrush(L"DefaultTextForegroundThemeBrush", 0xFFFFFFFF);
-  setBrush(L"SystemControlForegroundBaseHighBrush", 0xFFFFFFFF);
-  setBrush(L"SystemControlForegroundBaseMediumHighBrush", 0xD0FFFFFF);
-  setBrush(L"SystemControlForegroundBaseMediumBrush", 0xB8FFFFFF);
-  setBrush(L"SystemControlForegroundBaseMediumLowBrush", 0x88FFFFFF);
-  setBrush(L"SystemControlHighlightBaseHighBrush", 0xFFFFFFFF);
-  setBrush(L"SystemControlHighlightAltBaseHighBrush", 0xFFFFFFFF);
-  setBrush(L"SystemControlPageTextBaseHighBrush", 0xFFFFFFFF);
-  setBrush(L"SystemControlPageTextBaseMediumBrush", 0xB8FFFFFF);
-  setBrush(L"TextFillColorPrimaryBrush", 0xFFFFFFFF);
-  setBrush(L"TextFillColorSecondaryBrush", 0xB8FFFFFF);
-  setBrush(L"TextControlForeground", 0xFFFFFFFF);
-  setBrush(L"TextControlForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"TextControlForegroundFocused", 0xFFFFFFFF);
-  setBrush(L"TextControlForegroundDisabled", 0x66FFFFFF);
-  setBrush(L"TextControlPlaceholderForeground", 0x88FFFFFF);
-  setBrush(L"TextControlPlaceholderForegroundPointerOver", 0x99FFFFFF);
-  setBrush(L"TextControlPlaceholderForegroundFocused", 0x77FFFFFF);
-  setBrush(L"TextControlPlaceholderForegroundDisabled", 0x55FFFFFF);
+  unsigned int fgPri = dark ? 0xFFFFFFFF : 0xE4000000;
+  unsigned int fgSec = dark ? 0xB8FFFFFF : 0x9E000000;
+  unsigned int fgDis = dark ? 0x5DFFFFFF : 0x5C000000;
+  unsigned int fgPlace = dark ? 0x88FFFFFF : 0x7A000000;
 
-  setBrush(L"ButtonBackground", 0x12FFFFFF);
-  setBrush(L"ButtonBackgroundPointerOver", 0x1BFFFFFF);
-  setBrush(L"ButtonBackgroundPressed", 0x0CFFFFFF);
-  setBrush(L"ButtonBackgroundDisabled", 0x08FFFFFF);
-  setBrush(L"ButtonBorderBrush", 0x22FFFFFF);
-  setBrush(L"ButtonBorderBrushPointerOver", 0x36FFFFFF);
-  setBrush(L"ButtonBorderBrushPressed", 0x18FFFFFF);
-  setBrush(L"ButtonForeground", 0xFFFFFFFF);
-  setBrush(L"ButtonForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"ButtonForegroundPressed", 0xD0FFFFFF);
-  setBrush(L"ButtonForegroundDisabled", 0x5DFFFFFF);
+  setBrush(L"SystemControlHighlightAccentBrush", acc);
+  setBrush(L"SystemControlBackgroundAccentBrush", acc);
+  setBrush(L"SystemControlForegroundAccentBrush", acc);
+  setBrush(L"SystemControlHighlightAltAccentBrush", acc);
+  setBrush(L"DefaultTextForegroundThemeBrush", fgPri);
+  setBrush(L"SystemControlForegroundBaseHighBrush", fgPri);
+  setBrush(L"SystemControlForegroundBaseMediumHighBrush", dark ? 0xD0FFFFFF : 0xC8000000);
+  setBrush(L"SystemControlForegroundBaseMediumBrush", fgSec);
+  setBrush(L"SystemControlForegroundBaseMediumLowBrush", fgPlace);
+  setBrush(L"SystemControlHighlightBaseHighBrush", fgPri);
+  setBrush(L"SystemControlHighlightAltBaseHighBrush", fgPri);
+  setBrush(L"SystemControlPageTextBaseHighBrush", fgPri);
+  setBrush(L"SystemControlPageTextBaseMediumBrush", fgSec);
+  setBrush(L"TextFillColorPrimaryBrush", fgPri);
+  setBrush(L"TextFillColorSecondaryBrush", fgSec);
+  setBrush(L"TextControlForeground", fgPri);
+  setBrush(L"TextControlForegroundPointerOver", fgPri);
+  setBrush(L"TextControlForegroundFocused", fgPri);
+  setBrush(L"TextControlForegroundDisabled", fgDis);
+  setBrush(L"TextControlPlaceholderForeground", fgPlace);
+  setBrush(L"TextControlPlaceholderForegroundPointerOver", dark ? 0x99FFFFFF : 0x8F000000);
+  setBrush(L"TextControlPlaceholderForegroundFocused", dark ? 0x77FFFFFF : 0x70000000);
+  setBrush(L"TextControlPlaceholderForegroundDisabled", fgDis);
 
-  setBrush(L"TextControlBackground", 0x10FFFFFF);
-  setBrush(L"TextControlBackgroundPointerOver", 0x18FFFFFF);
-  setBrush(L"TextControlBackgroundFocused", 0xE614141A);
-  setBrush(L"TextControlBackgroundDisabled", 0x08FFFFFF);
-  setBrush(L"SystemControlBackgroundChromeWhiteBrush", 0xE614141A);
-  setBrush(L"SystemControlForegroundChromeBlackHighBrush", 0xFFFFFFFF);
-  setBrush(L"TextControlBorderBrush", 0x24FFFFFF);
-  setBrush(L"TextControlBorderBrushPointerOver", 0x38FFFFFF);
-  setBrush(L"TextControlBorderBrushFocused", pal.light2);
-  setBrush(L"TextControlBorderBrushDisabled", 0x14FFFFFF);
-  setBrush(L"TextControlBottomLine", 0x72FFFFFF);
-  setBrush(L"TextControlButtonForeground", 0xCCFFFFFF);
-  setBrush(L"TextControlButtonForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"TextControlButtonForegroundPressed", 0xAAFFFFFF);
+  setBrush(L"ButtonBackground", dark ? 0x0FFFFFFF : 0xB3FFFFFF);
+  setBrush(L"ButtonBackgroundPointerOver", dark ? 0x16FFFFFF : 0x80F9F9F9);
+  setBrush(L"ButtonBackgroundPressed", dark ? 0x0AFFFFFF : 0x4DF3F3F3);
+  setBrush(L"ButtonBackgroundDisabled", dark ? 0x07FFFFFF : 0x4DF9F9F9);
+  setBrush(L"ButtonBorderBrush", dark ? 0x18FFFFFF : 0x0F000000);
+  setBrush(L"ButtonBorderBrushPointerOver", dark ? 0x24FFFFFF : 0x18000000);
+  setBrush(L"ButtonBorderBrushPressed", dark ? 0x14FFFFFF : 0x0A000000);
+  setBrush(L"ButtonForeground", fgPri);
+  setBrush(L"ButtonForegroundPointerOver", fgPri);
+  setBrush(L"ButtonForegroundPressed", dark ? 0xD0FFFFFF : 0x9E000000);
+  setBrush(L"ButtonForegroundDisabled", fgDis);
 
-  setBrush(L"ComboBoxForeground", 0xFFFFFFFF);
-  setBrush(L"ComboBoxForegroundFocused", 0xFFFFFFFF);
-  setBrush(L"ComboBoxForegroundFocusedPressed", 0xFFFFFFFF);
-  setBrush(L"ComboBoxForegroundDisabled", 0x66FFFFFF);
-  setBrush(L"ComboBoxPlaceHolderForeground", 0x88FFFFFF);
-  setBrush(L"ComboBoxPlaceHolderForegroundFocusedPressed", 0x88FFFFFF);
-  setBrush(L"ComboBoxDropDownForeground", 0xFFFFFFFF);
-  setBrush(L"ComboBoxDropDownGlyphForeground", 0xD0FFFFFF);
-  setBrush(L"ComboBoxDropDownGlyphForegroundFocused", 0xFFFFFFFF);
-  setBrush(L"ComboBoxDropDownGlyphForegroundFocusedPressed", 0xFFFFFFFF);
-  setBrush(L"ComboBoxBackground", 0x12FFFFFF);
-  setBrush(L"ComboBoxBackgroundPointerOver", 0x1BFFFFFF);
-  setBrush(L"ComboBoxBackgroundPressed", 0x0CFFFFFF);
-  setBrush(L"ComboBoxBackgroundFocused", 0x18FFFFFF);
-  setBrush(L"ComboBoxBackgroundDisabled", 0x08FFFFFF);
-  setBrush(L"ComboBoxBorderBrush", 0x22FFFFFF);
-  setBrush(L"ComboBoxBorderBrushPointerOver", 0x36FFFFFF);
-  setBrush(L"ComboBoxBorderBrushFocused", pal.light2);
-  setBrush(L"ComboBoxBorderBrushDisabled", 0x14FFFFFF);
-  setBrush(L"ComboBoxDropDownBackground", 0xFF2B2B33);
-  setBrush(L"ComboBoxDropDownBorderBrush", 0x28FFFFFF);
-  setBrush(L"ComboBoxItemForeground", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundPressed", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundSelected", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundSelectedUnfocused", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundSelectedPointerOver", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemForegroundSelectedPressed", 0xFFFFFFFF);
-  setBrush(L"ComboBoxItemBackgroundPointerOver", 0x14FFFFFF);
-  setBrush(L"ComboBoxItemBackgroundSelected", 0x22FFFFFF);
-  setBrush(L"ComboBoxItemBackgroundSelectedUnfocused", 0x1AFFFFFF);
-  setBrush(L"ComboBoxItemBackgroundSelectedPointerOver", 0x2CFFFFFF);
-  setBrush(L"ComboBoxItemPillFill", pal.light2);
+  setBrush(L"TextControlBackground", dark ? 0x0EFFFFFF : 0xB3FFFFFF);
+  setBrush(L"TextControlBackgroundPointerOver", dark ? 0x16FFFFFF : 0x80F9F9F9);
+  setBrush(L"TextControlBackgroundFocused", dark ? 0xFF1F1F1F : 0xFFFFFFFF);
+  setBrush(L"TextControlBackgroundDisabled", dark ? 0x07FFFFFF : 0x4DF9F9F9);
+  setBrush(L"SystemControlBackgroundChromeWhiteBrush", dark ? 0xFF1F1F1F : 0xFFFFFFFF);
+  setBrush(L"SystemControlForegroundChromeBlackHighBrush", fgPri);
+  setBrush(L"TextControlBorderBrush", dark ? 0x18FFFFFF : 0x0F000000);
+  setBrush(L"TextControlBorderBrushPointerOver", dark ? 0x24FFFFFF : 0x18000000);
+  setBrush(L"TextControlBorderBrushFocused", acc);
+  setBrush(L"TextControlBorderBrushDisabled", dark ? 0x12FFFFFF : 0x0A000000);
+  setBrush(L"TextControlBottomLine", dark ? 0x8AFFFFFF : 0x72000000);
+  setBrush(L"TextControlButtonForeground", dark ? 0xCCFFFFFF : 0x9E000000);
+  setBrush(L"TextControlButtonForegroundPointerOver", fgPri);
+  setBrush(L"TextControlButtonForegroundPressed", fgSec);
+  setBrush(L"TextSelectionHighlightColorThemeBrush", pal.accent);
 
-  setBrush(L"NavigationViewSelectionIndicatorForeground", pal.light2);
-  setBrush(L"NavigationViewButtonForeground", 0xE8FFFFFF);
-  setBrush(L"NavigationViewButtonForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"NavigationViewButtonForegroundPressed", 0xD0FFFFFF);
-  setBrush(L"NavigationViewButtonForegroundDisabled", 0x66FFFFFF);
+  setBrush(L"ComboBoxForeground", fgPri);
+  setBrush(L"ComboBoxForegroundFocused", fgPri);
+  setBrush(L"ComboBoxForegroundFocusedPressed", fgPri);
+  setBrush(L"ComboBoxForegroundDisabled", fgDis);
+  setBrush(L"ComboBoxPlaceHolderForeground", fgPlace);
+  setBrush(L"ComboBoxPlaceHolderForegroundFocusedPressed", fgPlace);
+  setBrush(L"ComboBoxDropDownForeground", fgPri);
+  setBrush(L"ComboBoxDropDownGlyphForeground", dark ? 0xD0FFFFFF : 0x9E000000);
+  setBrush(L"ComboBoxDropDownGlyphForegroundFocused", fgPri);
+  setBrush(L"ComboBoxDropDownGlyphForegroundFocusedPressed", fgPri);
+  setBrush(L"ComboBoxBackground", dark ? 0x0FFFFFFF : 0xB3FFFFFF);
+  setBrush(L"ComboBoxBackgroundPointerOver", dark ? 0x16FFFFFF : 0x80F9F9F9);
+  setBrush(L"ComboBoxBackgroundPressed", dark ? 0x0AFFFFFF : 0x4DF3F3F3);
+  setBrush(L"ComboBoxBackgroundFocused", dark ? 0x16FFFFFF : 0xFFFFFFFF);
+  setBrush(L"ComboBoxBackgroundDisabled", dark ? 0x07FFFFFF : 0x4DF9F9F9);
+  setBrush(L"ComboBoxBorderBrush", dark ? 0x18FFFFFF : 0x0F000000);
+  setBrush(L"ComboBoxBorderBrushPointerOver", dark ? 0x24FFFFFF : 0x18000000);
+  setBrush(L"ComboBoxBorderBrushFocused", acc);
+  setBrush(L"ComboBoxBorderBrushDisabled", dark ? 0x12FFFFFF : 0x0A000000);
+  setBrush(L"ComboBoxDropDownBackground", dark ? 0xFF2C2C2C : 0xFFF9F9F9);
+  setBrush(L"ComboBoxDropDownBorderBrush", dark ? 0x1FFFFFFF : 0x14000000);
+  setBrush(L"ComboBoxItemForeground", fgPri);
+  setBrush(L"ComboBoxItemForegroundPointerOver", fgPri);
+  setBrush(L"ComboBoxItemForegroundPressed", dark ? 0xD8FFFFFF : 0x9E000000);
+  setBrush(L"ComboBoxItemForegroundDisabled", fgDis);
+  setBrush(L"ComboBoxItemForegroundSelected", fgPri);
+  setBrush(L"ComboBoxItemForegroundSelectedUnfocused", fgPri);
+  setBrush(L"ComboBoxItemForegroundSelectedPointerOver", fgPri);
+  setBrush(L"ComboBoxItemForegroundSelectedPressed", dark ? 0xE6FFFFFF : 0x9E000000);
+  setBrush(L"ComboBoxItemBackgroundPointerOver", dark ? 0x14FFFFFF : 0x0A000000);
+  setBrush(L"ComboBoxItemBackgroundPressed", dark ? 0x0CFFFFFF : 0x06000000);
+  setBrush(L"ComboBoxItemBackgroundSelected", dark ? 0x1CFFFFFF : 0x0D000000);
+  setBrush(L"ComboBoxItemBackgroundSelectedUnfocused", dark ? 0x1AFFFFFF : 0x0A000000);
+  setBrush(L"ComboBoxItemBackgroundSelectedDisabled", dark ? 0x10FFFFFF : 0x06000000);
+  setBrush(L"ComboBoxItemBackgroundSelectedPointerOver", dark ? 0x24FFFFFF : 0x12000000);
+  setBrush(L"ComboBoxItemBackgroundSelectedPressed", dark ? 0x14FFFFFF : 0x08000000);
+  setBrush(L"ComboBoxItemPillFill", acc);
+
+  setBrush(L"NavigationViewSelectionIndicatorForeground", acc);
+  setBrush(L"NavigationViewButtonForeground", dark ? 0xE8FFFFFF : fgPri);
+  setBrush(L"NavigationViewButtonForegroundPointerOver", fgPri);
+  setBrush(L"NavigationViewButtonForegroundPressed", fgSec);
+  setBrush(L"NavigationViewButtonForegroundDisabled", fgDis);
   setBrush(L"NavigationViewButtonBackground", 0x00000000);
-  setBrush(L"NavigationViewButtonBackgroundPointerOver", 0x10FFFFFF);
-  setBrush(L"NavigationViewButtonBackgroundPressed", 0x08FFFFFF);
-  setBrush(L"NavigationViewBackButtonForeground", 0xE8FFFFFF);
+  setBrush(L"NavigationViewButtonBackgroundPointerOver", dark ? 0x10FFFFFF : 0x0A000000);
+  setBrush(L"NavigationViewButtonBackgroundPressed", dark ? 0x08FFFFFF : 0x06000000);
+  setBrush(L"NavigationViewBackButtonForeground", dark ? 0xE8FFFFFF : fgPri);
   setBrush(L"NavigationViewBackButtonBackground", 0x00000000);
-  setBrush(L"NavigationViewBackButtonBackgroundPointerOver", 0x10FFFFFF);
-  setBrush(L"NavigationViewBackButtonBackgroundPressed", 0x08FFFFFF);
-  setBrush(L"PaneToggleButtonForeground", 0xE8FFFFFF);
-  setBrush(L"PaneToggleButtonForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"PaneToggleButtonForegroundPressed", 0xD0FFFFFF);
-  setBrush(L"AppBarButtonForeground", 0xE8FFFFFF);
-  setBrush(L"AppBarButtonForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"AppBarButtonForegroundPressed", 0xD0FFFFFF);
-  setBrush(L"NavigationViewItemForeground", 0xE8FFFFFF);
-  setBrush(L"NavigationViewItemForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundPressed", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundDisabled", 0x66FFFFFF);
-  setBrush(L"NavigationViewItemForegroundChecked", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundCheckedPointerOver", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundCheckedPressed", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundSelected", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundSelectedUnfocused", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundSelectedPointerOver", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemForegroundSelectedPressed", 0xFFFFFFFF);
-  setBrush(L"NavigationViewItemBackgroundPointerOver", 0x10FFFFFF);
-  setBrush(L"NavigationViewItemBackgroundPressed", 0x0AFFFFFF);
-  setBrush(L"NavigationViewItemBackgroundSelected", 0x16FFFFFF);
-  setBrush(L"NavigationViewItemBackgroundSelectedUnfocused", 0x14FFFFFF);
-  setBrush(L"NavigationViewItemBackgroundSelectedPointerOver", 0x1EFFFFFF);
+  setBrush(L"NavigationViewBackButtonBackgroundPointerOver", dark ? 0x10FFFFFF : 0x0A000000);
+  setBrush(L"NavigationViewBackButtonBackgroundPressed", dark ? 0x08FFFFFF : 0x06000000);
+  setBrush(L"PaneToggleButtonForeground", dark ? 0xE8FFFFFF : fgPri);
+  setBrush(L"PaneToggleButtonForegroundPointerOver", fgPri);
+  setBrush(L"PaneToggleButtonForegroundPressed", fgSec);
+  setBrush(L"AppBarButtonForeground", dark ? 0xE8FFFFFF : fgPri);
+  setBrush(L"AppBarButtonForegroundPointerOver", fgPri);
+  setBrush(L"AppBarButtonForegroundPressed", fgSec);
+  setBrush(L"NavigationViewItemForeground", dark ? 0xE8FFFFFF : fgPri);
+  setBrush(L"NavigationViewItemForegroundPointerOver", fgPri);
+  setBrush(L"NavigationViewItemForegroundPressed", fgPri);
+  setBrush(L"NavigationViewItemForegroundDisabled", fgDis);
+  setBrush(L"NavigationViewItemForegroundChecked", fgPri);
+  setBrush(L"NavigationViewItemForegroundCheckedPointerOver", fgPri);
+  setBrush(L"NavigationViewItemForegroundCheckedPressed", fgPri);
+  setBrush(L"NavigationViewItemForegroundSelected", fgPri);
+  setBrush(L"NavigationViewItemForegroundSelectedUnfocused", fgPri);
+  setBrush(L"NavigationViewItemForegroundSelectedPointerOver", fgPri);
+  setBrush(L"NavigationViewItemForegroundSelectedPressed", fgPri);
+  setBrush(L"NavigationViewContentBackground", dark ? 0x4C282828 : 0x80FFFFFF);
+  setBrush(L"NavigationViewContentGridBorderBrush", dark ? 0x14FFFFFF : 0x0F000000);
+  setBrush(L"NavigationViewItemBackgroundPointerOver", dark ? 0x0CFFFFFF : 0x0A000000);
+  setBrush(L"NavigationViewItemBackgroundPressed", dark ? 0x08FFFFFF : 0x06000000);
+  setBrush(L"NavigationViewItemBackgroundSelected", dark ? 0x0FFFFFFF : 0x0D000000);
+  setBrush(L"NavigationViewItemBackgroundSelectedUnfocused", dark ? 0x0DFFFFFF : 0x0A000000);
+  setBrush(L"NavigationViewItemBackgroundSelectedPointerOver", dark ? 0x16FFFFFF : 0x12000000);
 
-  setBrush(L"ToggleSwitchContentForeground", 0xFFFFFFFF);
-  setBrush(L"ToggleSwitchContentForegroundDisabled", 0x66FFFFFF);
-  setBrush(L"ToggleSwitchHeaderForeground", 0xFFFFFFFF);
-  setBrush(L"ToggleSwitchFillOn", pal.light2);
-  setBrush(L"ToggleSwitchFillOnPointerOver", pal.light3);
-  setBrush(L"ToggleSwitchFillOnPressed", pal.light1);
-  setBrush(L"ToggleSwitchKnobFillOn", pal.onAccentLight2);
-  setBrush(L"ToggleSwitchKnobFillOnPointerOver", pal.onAccentLight2);
-  setBrush(L"ToggleSwitchKnobFillOnPressed", pal.onAccentLight2);
+  setBrush(L"ToggleSwitchContentForeground", fgPri);
+  setBrush(L"ToggleSwitchContentForegroundDisabled", fgDis);
+  setBrush(L"ToggleSwitchHeaderForeground", fgPri);
+  setBrush(L"ToggleSwitchFillOn", acc);
+  setBrush(L"ToggleSwitchFillOnPointerOver", accOver);
+  setBrush(L"ToggleSwitchFillOnPressed", accPress);
+  setBrush(L"ToggleSwitchKnobFillOn", onAcc);
+  setBrush(L"ToggleSwitchKnobFillOnPointerOver", onAcc);
+  setBrush(L"ToggleSwitchContentForeground", fgPri);
+  setBrush(L"ToggleSwitchContentForegroundPointerOver", fgPri);
+  setBrush(L"ToggleSwitchContentForegroundPressed", fgSec);
+  setBrush(L"ToggleSwitchContentForegroundDisabled", fgDis);
+  setBrush(L"ToggleSwitchKnobFillOnPressed", onAcc);
   setBrush(L"ToggleSwitchFillOff", 0x00000000);
-  setBrush(L"ToggleSwitchFillOffPointerOver", 0x12FFFFFF);
-  setBrush(L"ToggleSwitchFillOffPressed", 0x1CFFFFFF);
-  setBrush(L"ToggleSwitchStrokeOff", 0x8FFFFFFF);
-  setBrush(L"ToggleSwitchStrokeOffPointerOver", 0xB8FFFFFF);
-  setBrush(L"ToggleSwitchStrokeOffPressed", 0xCCFFFFFF);
-  setBrush(L"ToggleSwitchKnobFillOff", 0xCCFFFFFF);
-  setBrush(L"ToggleSwitchKnobFillOffPointerOver", 0xFFFFFFFF);
-  setBrush(L"ToggleSwitchKnobFillOffPressed", 0xFFFFFFFF);
+  setBrush(L"ToggleSwitchFillOffPointerOver", dark ? 0x12FFFFFF : 0x0A000000);
+  setBrush(L"ToggleSwitchFillOffPressed", dark ? 0x1CFFFFFF : 0x12000000);
+  setBrush(L"ToggleSwitchStrokeOff", dark ? 0x8FFFFFFF : 0x8A000000);
+  setBrush(L"ToggleSwitchStrokeOffPointerOver", dark ? 0xB8FFFFFF : 0xB0000000);
+  setBrush(L"ToggleSwitchStrokeOffPressed", dark ? 0xCCFFFFFF : 0xC8000000);
+  setBrush(L"ToggleSwitchKnobFillOff", dark ? 0xCCFFFFFF : 0x9E000000);
+  setBrush(L"ToggleSwitchKnobFillOffPointerOver", fgPri);
+  setBrush(L"ToggleSwitchKnobFillOffPressed", fgPri);
   setBrush(L"ToggleSwitchContainerBackground", 0x00000000);
   setBrush(L"ToggleSwitchContainerBackgroundPointerOver", 0x00000000);
   setBrush(L"ToggleSwitchContainerBackgroundPressed", 0x00000000);
@@ -417,57 +523,65 @@ static void populateThemeDictionary(ResourceDictionary const& res, AccentPalette
   setBrush(L"CheckBoxBackgroundCheckedPointerOver", 0x00000000);
   setBrush(L"CheckBoxBackgroundCheckedPressed", 0x00000000);
   setBrush(L"CheckBoxBackgroundCheckedDisabled", 0x00000000);
-  setBrush(L"CheckBoxForeground", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundPressed", 0xE0FFFFFF);
-  setBrush(L"CheckBoxForegroundUnchecked", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundUncheckedPointerOver", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundUncheckedPressed", 0xE0FFFFFF);
-  setBrush(L"CheckBoxForegroundChecked", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundCheckedPointerOver", 0xFFFFFFFF);
-  setBrush(L"CheckBoxForegroundCheckedPressed", 0xE0FFFFFF);
+  setBrush(L"CheckBoxForeground", fgPri);
+  setBrush(L"CheckBoxForegroundPointerOver", fgPri);
+  setBrush(L"CheckBoxForegroundPressed", fgSec);
+  setBrush(L"CheckBoxForegroundUnchecked", fgPri);
+  setBrush(L"CheckBoxForegroundUncheckedPointerOver", fgPri);
+  setBrush(L"CheckBoxForegroundUncheckedPressed", fgSec);
+  setBrush(L"CheckBoxForegroundChecked", fgPri);
+  setBrush(L"CheckBoxForegroundCheckedPointerOver", fgPri);
+  setBrush(L"CheckBoxForegroundCheckedPressed", fgSec);
   setBrush(L"CheckBoxCheckBackgroundFillUnchecked", 0x00000000);
-  setBrush(L"CheckBoxCheckBackgroundFillUncheckedPointerOver", 0x12FFFFFF);
-  setBrush(L"CheckBoxCheckBackgroundFillUncheckedPressed", 0x1CFFFFFF);
-  setBrush(L"CheckBoxCheckBackgroundStrokeUnchecked", 0x8FFFFFFF);
-  setBrush(L"CheckBoxCheckBackgroundStrokeUncheckedPointerOver", 0xB8FFFFFF);
-  setBrush(L"CheckBoxCheckBackgroundStrokeUncheckedPressed", 0xCCFFFFFF);
-  setBrush(L"CheckBoxCheckBackgroundFillChecked", pal.light2);
-  setBrush(L"CheckBoxCheckBackgroundFillCheckedPointerOver", pal.light3);
-  setBrush(L"CheckBoxCheckBackgroundFillCheckedPressed", pal.light1);
-  setBrush(L"CheckBoxCheckBackgroundStrokeChecked", pal.light2);
-  setBrush(L"CheckBoxCheckBackgroundStrokeCheckedPointerOver", pal.light3);
-  setBrush(L"CheckBoxCheckBackgroundStrokeCheckedPressed", pal.light1);
-  setBrush(L"CheckBoxCheckGlyphForegroundChecked", pal.onAccentLight2);
-  setBrush(L"CheckBoxCheckGlyphForegroundCheckedPointerOver", pal.onAccentLight2);
-  setBrush(L"CheckBoxCheckGlyphForegroundCheckedPressed", pal.onAccentLight2);
+  setBrush(L"CheckBoxCheckBackgroundFillUncheckedPointerOver", dark ? 0x12FFFFFF : 0x0A000000);
+  setBrush(L"CheckBoxCheckBackgroundFillUncheckedPressed", dark ? 0x1CFFFFFF : 0x12000000);
+  setBrush(L"CheckBoxCheckBackgroundStrokeUnchecked", dark ? 0x8FFFFFFF : 0x8A000000);
+  setBrush(L"CheckBoxCheckBackgroundStrokeUncheckedPointerOver", dark ? 0xB8FFFFFF : 0xB0000000);
+  setBrush(L"CheckBoxCheckBackgroundStrokeUncheckedPressed", dark ? 0xCCFFFFFF : 0xC8000000);
+  setBrush(L"CheckBoxCheckBackgroundFillChecked", acc);
+  setBrush(L"CheckBoxCheckBackgroundFillCheckedPointerOver", accOver);
+  setBrush(L"CheckBoxCheckBackgroundFillCheckedPressed", accPress);
+  setBrush(L"CheckBoxCheckBackgroundStrokeChecked", acc);
+  setBrush(L"CheckBoxCheckBackgroundStrokeCheckedPointerOver", accOver);
+  setBrush(L"CheckBoxCheckBackgroundStrokeCheckedPressed", accPress);
+  setBrush(L"CheckBoxCheckGlyphForegroundChecked", onAcc);
+  setBrush(L"CheckBoxCheckGlyphForegroundCheckedPointerOver", onAcc);
+  setBrush(L"CheckBoxCheckGlyphForegroundCheckedPressed", onAcc);
 
-  setBrush(L"SliderTrackValueFill", pal.light2);
-  setBrush(L"SliderTrackValueFillPointerOver", pal.light3);
-  setBrush(L"SliderTrackValueFillPressed", pal.light1);
-  setBrush(L"SliderTrackValueFillDisabled", 0x40FFFFFF);
-  setBrush(L"SliderThumbBackground", pal.light2);
-  setBrush(L"SliderThumbBackgroundPointerOver", pal.light3);
-  setBrush(L"SliderThumbBackgroundPressed", pal.light1);
-  setBrush(L"SliderThumbBackgroundDisabled", 0xFF77777E);
-  setBrush(L"SliderTrackFill", 0x55FFFFFF);
-  setBrush(L"SliderTrackFillPointerOver", 0x77FFFFFF);
-  setBrush(L"SliderTrackFillPressed", 0x44FFFFFF);
-  setBrush(L"SliderTrackFillDisabled", 0x22FFFFFF);
-  setBrush(L"ProgressBarForeground", pal.light2);
-  setBrush(L"ProgressBarBackground", 0x38FFFFFF);
+  setBrush(L"SliderTrackValueFill", acc);
+  setBrush(L"SliderTrackValueFillPointerOver", accOver);
+  setBrush(L"SliderTrackValueFillPressed", accPress);
+  setBrush(L"SliderTrackValueFillDisabled", dark ? 0x40FFFFFF : 0x38000000);
+  setBrush(L"SliderThumbBackground", acc);
+  setBrush(L"SliderThumbBackgroundPointerOver", accOver);
+  setBrush(L"SliderThumbBackgroundPressed", accPress);
+  setBrush(L"SliderThumbBackgroundDisabled", dark ? 0xFF77777E : 0xFFA0A0A0);
+  setBrush(L"SliderThumbOuterBackground", dark ? 0xFF454545 : 0xFFFFFFFF);
+  setBrush(L"SliderThumbOuterBorderBrush", dark ? 0x28FFFFFF : 0x22000000);
+  setBrush(L"SliderTrackFill", dark ? 0x55FFFFFF : 0x48000000);
+  setBrush(L"SliderTrackFillPointerOver", dark ? 0x77FFFFFF : 0x66000000);
+  setBrush(L"SliderTrackFillPressed", dark ? 0x44FFFFFF : 0x38000000);
+  setBrush(L"SliderTrackFillDisabled", dark ? 0x22FFFFFF : 0x1A000000);
+  setBrush(L"ProgressBarForeground", acc);
+  setBrush(L"ProgressBarBackground", dark ? 0x2EFFFFFF : 0x22000000);
 
-  setBrush(L"ScrollBarTrackFill", 0x16FFFFFF);
-  setBrush(L"ScrollBarTrackFillPointerOver", 0x1EFFFFFF);
-  setBrush(L"ScrollBarThumbFill", 0x6EFFFFFF);
-  setBrush(L"ScrollBarThumbFillPointerOver", 0x9EFFFFFF);
-  setBrush(L"ScrollBarThumbFillPressed", 0xCCFFFFFF);
-  setBrush(L"ScrollBarButtonArrowForeground", 0x99FFFFFF);
-  setBrush(L"ScrollBarButtonArrowForegroundPointerOver", 0xFFFFFFFF);
-  setBrush(L"ScrollBarButtonArrowForegroundPressed", 0xCCFFFFFF);
-  setBrush(L"ScrollBarButtonArrowForegroundDisabled", 0x44FFFFFF);
+  setBrush(L"ScrollBarTrackFill", dark ? 0x16FFFFFF : 0x0C000000);
+  setBrush(L"ScrollBarTrackFillPointerOver", dark ? 0x1EFFFFFF : 0x14000000);
+  setBrush(L"ScrollBarThumbFill", dark ? 0x6EFFFFFF : 0x5A000000);
+  setBrush(L"ScrollBarThumbFillPointerOver", dark ? 0x9EFFFFFF : 0x88000000);
+  setBrush(L"ScrollBarThumbFillPressed", dark ? 0xCCFFFFFF : 0xAA000000);
+  setBrush(L"ScrollBarButtonArrowForeground", dark ? 0x99FFFFFF : 0x78000000);
+  setBrush(L"ScrollBarButtonArrowForegroundPointerOver", fgPri);
+  setBrush(L"ScrollBarButtonArrowForegroundPressed", fgSec);
+  setBrush(L"ScrollBarButtonArrowForegroundDisabled", fgDis);
 
-  if (auto sbStyle = getWin11ScrollBarStyle()) {
+  setBrush(L"ContentDialogBackground", dark ? 0xFF2B2B2B : 0xFFFFFFFF);
+  setBrush(L"ContentDialogTopOverlay", dark ? 0xFF202020 : 0xFFF3F3F3);
+  setBrush(L"ContentDialogBorderBrush", dark ? 0x24FFFFFF : 0x1A000000);
+  setBrush(L"ContentDialogSeparatorBorderBrush", dark ? 0x14FFFFFF : 0x0F000000);
+  setBrush(L"ContentDialogSmokeFill", dark ? 0x7A000000 : 0x4D000000);
+
+  if (auto sbStyle = loadCachedXaml<Style>(105)) {
     try {
       res.Insert(box_value(winrt::xaml_typename<Primitives::ScrollBar>()), sbStyle);
     } catch (...) {}
@@ -508,42 +622,37 @@ static ResourceDictionary getOrCreateThemeDict(ResourceDictionary const& rootRes
   return dict;
 }
 
-static void ensureMergedDarkDict(ResourceDictionary const& res, AccentPalette const& pal) {
-  auto merged = res.MergedDictionaries();
-  auto marker = box_value(L"__WinHxDarkOverrides");
-  for (auto const& d : merged) {
-    if (d && d.HasKey(marker)) {
-      populateThemeDictionary(d, pal);
-      return;
-    }
+static bool isTransparencyEnabled() {
+  DWORD val = 1;
+  DWORD sz = sizeof(val);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &val, &sz) == ERROR_SUCCESS) {
+    return val != 0;
   }
-  ResourceDictionary dict;
-  dict.Insert(marker, box_value(true));
-  populateThemeDictionary(dict, pal);
-  merged.Append(dict);
+  return true;
 }
 
 static void applyThemeToResourceDict(ResourceDictionary const& res, AccentPalette const& pal) {
   if (!res) return;
-  populateThemeDictionary(res, pal);
-  populateThemeDictionary(getOrCreateThemeDict(res, L"Dark"), pal);
-  populateThemeDictionary(getOrCreateThemeDict(res, L"Light"), pal);
-  populateThemeDictionary(getOrCreateThemeDict(res, L"Default"), pal);
-  populateThemeDictionary(getOrCreateThemeDict(res, L"HighContrast"), pal);
-  ensureMergedDarkDict(res, pal);
+  populateThemeDictionary(res, pal, pal.systemDark);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"Dark"), pal, pal.systemDark);
+  populateThemeDictionary(getOrCreateThemeDict(res, L"Light"), pal, pal.systemDark);
 }
 
-void guardDarkTheme(FrameworkElement const& fe) {
+ElementTheme targetElementTheme() {
+  return queryUserAccentPalette().systemDark ? ElementTheme::Dark : ElementTheme::Light;
+}
+
+void applySystemTheme(FrameworkElement const& fe, bool trackChanges) {
   if (!fe) return;
   try {
-    fe.RequestedTheme(ElementTheme::Dark);
-    static std::unordered_set<void*> s_guarded;
-    void* key = winrt::get_abi(fe);
-    if (!s_guarded.insert(key).second) return;
+    ElementTheme t = targetElementTheme();
+    fe.RequestedTheme(t);
+    if (!trackChanges) return;
 
     fe.ActualThemeChanged([](FrameworkElement const& sender, IInspectable const&) {
-      if (sender.ActualTheme() != ElementTheme::Dark) {
-        sender.RequestedTheme(ElementTheme::Dark);
+      ElementTheme target = targetElementTheme();
+      if (sender.ActualTheme() != target) {
+        sender.RequestedTheme(target);
         if (g_rootElem) applyWin11ThemeResources(g_rootElem);
       }
       if (g_navHandle > 0) {
@@ -554,22 +663,67 @@ void guardDarkTheme(FrameworkElement const& fe) {
 }
 
 void applyWin11ThemeResources(FrameworkElement const& fe) {
-  if (!fe) return;
   try {
     AccentPalette pal = queryUserAccentPalette();
-    applyThemeToResourceDict(fe.Resources(), pal);
     if (auto app = Application::Current()) {
       applyThemeToResourceDict(app.Resources(), pal);
+      return;
     }
+    if (fe) applyThemeToResourceDict(fe.Resources(), pal);
   } catch (...) {}
 }
 
 void refreshThemePalette() {
-  if (g_rootElem) applyWin11ThemeResources(g_rootElem);
+  ElementTheme t = targetElementTheme();
   AccentPalette pal = queryUserAccentPalette();
+  auto fgBrush = makeBrush(pal.systemDark ? 0xFFFFFFFFu : 0xE4000000u);
+  auto ctrlBg = makeBrush(pal.systemDark ? 0x0FFFFFFFu : 0xCCFFFFFFu);
+  auto ctrlBorder = makeBrush(pal.systemDark ? 0x18FFFFFFu : 0x14000000u);
+  auto placeBrush = makeBrush(pal.systemDark ? 0x88FFFFFFu : 0x7A000000u);
+  if (g_rootElem) {
+    g_rootElem.RequestedTheme(t);
+    applyWin11ThemeResources(g_rootElem);
+  }
+  for (auto const& kv : g_objects) {
+    if (auto fe = kv.second.try_as<FrameworkElement>()) {
+      fe.RequestedTheme(t);
+    }
+    if (auto cb = kv.second.try_as<CheckBox>()) cb.Foreground(fgBrush);
+    else if (auto ts = kv.second.try_as<ToggleSwitch>()) ts.Foreground(fgBrush);
+    else if (auto tb = kv.second.try_as<TextBox>()) {
+      tb.Foreground(fgBrush);
+      tb.Background(ctrlBg);
+      tb.BorderBrush(ctrlBorder);
+      try {
+        tb.PlaceholderForeground(placeBrush);
+        tb.SelectionHighlightColor(makeBrush(pal.accent));
+      } catch (...) {}
+    } else if (auto cmb = kv.second.try_as<ComboBox>()) {
+      cmb.Foreground(fgBrush);
+      cmb.Background(ctrlBg);
+      cmb.BorderBrush(ctrlBorder);
+    } else if (auto pb = kv.second.try_as<ProgressBar>()) {
+      pb.Foreground(makeBrush(pal.systemDark ? pal.light2 : pal.dark1));
+      pb.Background(makeBrush(pal.systemDark ? 0x2EFFFFFFu : 0x22000000u));
+    } else if (auto sl = kv.second.try_as<Slider>()) {
+      unsigned int acc = pal.systemDark ? pal.light2 : pal.dark1;
+      sl.Foreground(makeBrush(acc));
+      setResBrush(sl.Resources(), L"SliderTrackValueFill", acc);
+      setResBrush(sl.Resources(), L"SliderThumbBackground", acc);
+    }
+  }
   for (int id : g_accentButtons) {
     if (auto btn = getObj<Button>(id)) applyAccentButtonBrushes(btn, pal);
   }
+  for (int id : g_standardButtons) {
+    if (auto btn = getObj<Button>(id)) applyStandardButtonBrushes(btn, pal.systemDark);
+  }
+  if (g_navHandle > 0) {
+    if (auto nav = getObj<NavigationView>(g_navHandle)) fixNavTemplateParts(nav);
+  }
+  refreshTitleBarTheme();
+  winhx_set_window_backdrop(g_backdropMode);
+  invalidateVisualHost();
 }
 
 static Imaging::WriteableBitmap bitmapToWriteableBitmap(Gdiplus::Bitmap& bmp) {
@@ -603,14 +757,9 @@ static Imaging::WriteableBitmap bitmapToWriteableBitmap(Gdiplus::Bitmap& bmp) {
 }
 
 Imaging::WriteableBitmap loadEmbeddedPngImage(int resId) {
-  HMODULE hMod = GetModuleHandleW(nullptr);
-  HRSRC hRes = FindResourceW(hMod, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW(10));
-  if (!hRes) return nullptr;
-  HGLOBAL hData = LoadResource(hMod, hRes);
-  if (!hData) return nullptr;
-  DWORD size = SizeofResource(hMod, hRes);
-  const void* ptr = LockResource(hData);
-  if (!ptr || size == 0) return nullptr;
+  const void* ptr = nullptr;
+  DWORD size = 0;
+  if (!loadEmbeddedResource(resId, &ptr, &size)) return nullptr;
 
   HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, size);
   if (!hMem) return nullptr;
@@ -654,29 +803,50 @@ int winhx_is_system_dark() {
   return queryUserAccentPalette().systemDark ? 1 : 0;
 }
 
+void winhx_set_theme(int mode) {
+  int clamped = (mode == 1 || mode == 2) ? mode : 0;
+  if (g_themeMode == clamped) return;
+  g_themeMode = clamped;
+  if (auto app = Application::Current()) {
+    try {
+      app.RequestedTheme(queryUserAccentPalette().systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
+    } catch (...) {}
+  }
+  refreshThemePalette();
+}
+
+int winhx_get_theme() {
+  return g_themeMode;
+}
+
 void winhx_set_window_backdrop(int mode) {
   g_backdropMode = mode;
-  bool isWin11 = detectWindowsBuild() >= 22000;
+  int build = detectWindowsBuild();
+  bool isWin11 = build >= 22000;
+  bool dark = queryUserAccentPalette().systemDark;
   if (g_mainHwnd) applyWindowBackdrop(g_mainHwnd, mode);
 
   int targetId = g_navHandle > 0 ? g_navHandle : g_rootHandle;
   if (targetId <= 0) return;
 
+  unsigned int solidBg = dark ? 0xFF202020 : 0xFFF3F3F3;
+  unsigned int acrylicTint = dark ? 0xFF16161C : 0xFFF3F3F3;
+
   if (!isWin11) {
     if (mode == 2) {
-      winhx_set_acrylic(targetId, 0xFF16161C, 0.78, 0);
+      winhx_set_acrylic(targetId, acrylicTint, 0.78, 0);
     } else {
-      winhx_set_background(targetId, 0xFF1C1C22);
+      winhx_set_background(targetId, solidBg);
     }
     return;
   }
 
-  if (mode == 2) {
-    winhx_set_acrylic(targetId, 0xFF16161C, 0.58, 1);
-  } else if (mode == 0) {
-    winhx_set_background(targetId, 0xFF1C1C22);
+  if (mode == 0 || !isTransparencyEnabled()) {
+    winhx_set_background(targetId, solidBg);
+  } else if (mode == 2) {
+    winhx_set_acrylic(targetId, acrylicTint, dark ? 0.58 : 0.68, 1);
   } else {
-    winhx_set_background(targetId, detectWindowsBuild() >= 22621 ? 0x45181820 : 0xD0202026);
+    winhx_set_background(targetId, solidBg);
   }
   invalidateVisualHost();
   if (g_mainHwnd) {

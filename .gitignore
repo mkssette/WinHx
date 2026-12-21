@@ -1,10 +1,10 @@
 # Haxe / HXCPP build outputs
 export/
-demo/export/
+demos/*/export/
 bin/
 build/
 .haxelib/
-demo/.haxelib/
+demos/*/.haxelib/
 
 # Compiled binaries and MSVC artifacts
 *.exe

@@ -12,4 +12,10 @@ enum abstract WinHxEvent(Int) from Int to Int
   var SliderChanged = 7;
   var CheckBox = 8;
   var NavBack = 9;
+  var MediaButton = 10;
+  var MediaSeek = 11;
+  var MediaRate = 12;
+  var MediaShuffle = 13;
+  var MediaRepeat = 14;
+  var DialogResult = 15;
 }

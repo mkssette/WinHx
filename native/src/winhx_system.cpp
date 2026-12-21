@@ -85,6 +85,102 @@ void winhx_alert(const char* titleUtf8, const char* msgUtf8) {
   MessageBoxW(g_mainHwnd, toWide(msgUtf8).c_str(), toWide(titleUtf8).c_str(), MB_OK | MB_ICONINFORMATION);
 }
 
+static bool s_dialogOpen = false;
+
+static void styleDialogTree(DependencyObject const& root, bool hasPrimary, AccentPalette const& pal) {
+  if (!root) return;
+  int count = VisualTreeHelper::GetChildrenCount(root);
+  for (int i = 0; i < count; ++i) {
+    auto child = VisualTreeHelper::GetChild(root, i);
+    if (auto fe = child.try_as<FrameworkElement>()) {
+      hstring name = fe.Name();
+      if (name == L"CommandSpace") {
+        if (auto g = child.try_as<Grid>()) {
+          try { g.ColumnSpacing(8.0); } catch (...) {}
+        }
+      } else if (name == L"PrimaryButton" || name == L"SecondaryButton" || name == L"CloseButton") {
+        if (auto btn = child.try_as<Button>()) {
+          safeCornerRadius(btn, 4);
+          btn.MinHeight(32.0);
+          btn.BorderThickness(Thickness{ 1, 1, 1, 1 });
+          btn.Padding(Thickness{ 12, 6, 12, 6 });
+          btn.Margin(Thickness{ 0, 0, 0, 0 });
+          if (hasPrimary && name == L"PrimaryButton") {
+            applyAccentButtonBrushes(btn, pal);
+          } else {
+            applyStandardButtonBrushes(btn, pal.systemDark);
+          }
+        }
+      }
+    }
+    styleDialogTree(child, hasPrimary, pal);
+  }
+}
+
+int winhx_show_dialog(const char* titleUtf8, const char* messageUtf8, int contentId, const char* primaryUtf8, const char* secondaryUtf8, const char* closeUtf8, int logStyle) {
+  if (s_dialogOpen || !g_rootElem) return 0;
+  try {
+    auto xr = g_rootElem.XamlRoot();
+    if (!xr) return 0;
+
+    ContentDialog dlg;
+    dlg.XamlRoot(xr);
+    dlg.RequestedTheme(targetElementTheme());
+    safeCornerRadius(dlg, 8);
+    if (titleUtf8 && titleUtf8[0]) dlg.Title(box_value(toHstr(titleUtf8)));
+
+    if (contentId > 0) {
+      if (auto elem = getObj<UIElement>(contentId)) dlg.Content(elem);
+    } else if (messageUtf8 && messageUtf8[0]) {
+      if (logStyle != 0) {
+        TextBox logBox = makeTextBoxControl(messageUtf8, "", true, true, true);
+        logBox.MinWidth(420.0);
+        logBox.MaxHeight(320.0);
+        dlg.Content(logBox);
+      } else {
+        TextBlock body;
+        body.RequestedTheme(targetElementTheme());
+        body.Text(toHstr(messageUtf8));
+        body.TextWrapping(TextWrapping::Wrap);
+        applyDefaultFont(body);
+        dlg.Content(body);
+      }
+    }
+
+    bool hasPrimary = primaryUtf8 && primaryUtf8[0];
+    if (hasPrimary) {
+      dlg.PrimaryButtonText(toHstr(primaryUtf8));
+      dlg.DefaultButton(ContentDialogButton::Primary);
+    }
+    if (secondaryUtf8 && secondaryUtf8[0]) dlg.SecondaryButtonText(toHstr(secondaryUtf8));
+    if (closeUtf8 && closeUtf8[0]) dlg.CloseButtonText(toHstr(closeUtf8));
+
+    dlg.Opened([hasPrimary](ContentDialog const& sender, auto&&) {
+      styleDialogTree(sender, hasPrimary, queryUserAccentPalette());
+    });
+
+    int id = storeObj(dlg);
+    s_dialogOpen = true;
+    dlg.ShowAsync().Completed([id](auto const& op, winrt::Windows::Foundation::AsyncStatus status) {
+      s_dialogOpen = false;
+      const char* code = "0";
+      if (status == winrt::Windows::Foundation::AsyncStatus::Completed) {
+        try {
+          auto res = op.GetResults();
+          if (res == ContentDialogResult::Primary) code = "1";
+          else if (res == ContentDialogResult::Secondary) code = "2";
+        } catch (...) {}
+      }
+      g_objects.erase(id);
+      emitEvent(id, WINHX_EVT_DIALOG_RESULT, code);
+    });
+    return id;
+  } catch (...) {
+    s_dialogOpen = false;
+    return 0;
+  }
+}
+
 void winhx_clipboard_set(const char* textUtf8) {
   std::wstring w = toWide(textUtf8);
   if (!OpenClipboard(g_mainHwnd)) return;
@@ -104,6 +200,19 @@ void winhx_clipboard_set(const char* textUtf8) {
   CloseClipboard();
 }
 
+static void copySwapRgbaBgra(const uint8_t* srcBase, int srcStride, uint8_t* dstBase, int dstStride, int w, int h) {
+  for (int y = 0; y < h; ++y) {
+    const uint8_t* src = srcBase + (size_t)y * srcStride;
+    uint8_t* dst = dstBase + (size_t)y * dstStride;
+    for (int x = 0; x < w; ++x) {
+      dst[x * 4 + 0] = src[x * 4 + 2];
+      dst[x * 4 + 1] = src[x * 4 + 1];
+      dst[x * 4 + 2] = src[x * 4 + 0];
+      dst[x * 4 + 3] = src[x * 4 + 3];
+    }
+  }
+}
+
 int winhx_png_load(const char* pathUtf8, int* outW, int* outH, unsigned char** outRgba) {
   std::wstring wp = toWide(pathUtf8);
   Gdiplus::Bitmap bmp(wp.c_str());
@@ -115,19 +224,12 @@ int winhx_png_load(const char* pathUtf8, int* outW, int* outH, unsigned char** o
   Gdiplus::BitmapData bd{};
   if (bmp.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) != Gdiplus::Ok) return 0;
 
-  size_t byteCount = (size_t)w * (size_t)h * 4;
-  unsigned char* buf = (unsigned char*)malloc(byteCount);
-  const unsigned char* srcBase = (const unsigned char*)bd.Scan0;
-  for (int y = 0; y < h; ++y) {
-    const unsigned char* row = srcBase + y * bd.Stride;
-    unsigned char* dst = buf + (size_t)y * w * 4;
-    for (int x = 0; x < w; ++x) {
-      dst[x * 4 + 0] = row[x * 4 + 2];
-      dst[x * 4 + 1] = row[x * 4 + 1];
-      dst[x * 4 + 2] = row[x * 4 + 0];
-      dst[x * 4 + 3] = row[x * 4 + 3];
-    }
+  unsigned char* buf = (unsigned char*)malloc((size_t)w * (size_t)h * 4);
+  if (!buf) {
+    bmp.UnlockBits(&bd);
+    return 0;
   }
+  copySwapRgbaBgra((const uint8_t*)bd.Scan0, bd.Stride, buf, w * 4, w, h);
   bmp.UnlockBits(&bd);
   *outW = w;
   *outH = h;
@@ -139,26 +241,29 @@ void winhx_png_free(unsigned char* ptr) {
   if (ptr) free(ptr);
 }
 
-int winhx_png_save(const char* pathUtf8, int width, int height, const unsigned char* rgba) {
-  CLSID pngClsid{};
-  if (!getPngEncoderClsid(&pngClsid)) return 0;
-
-  Gdiplus::Bitmap bmp(width, height, PixelFormat32bppARGB);
+static bool preparePngBitmap(Gdiplus::Bitmap& bmp, int width, int height, const unsigned char* rgba, CLSID* outClsid) {
+  if (!rgba || width <= 0 || height <= 0 || !getPngEncoderClsid(outClsid)) return false;
   Gdiplus::Rect rc(0, 0, width, height);
   Gdiplus::BitmapData bd{};
-  if (bmp.LockBits(&rc, Gdiplus::ImageLockModeWrite, PixelFormat32bppARGB, &bd) != Gdiplus::Ok) return 0;
-
-  unsigned char* dstBase = (unsigned char*)bd.Scan0;
-  for (int y = 0; y < height; ++y) {
-    unsigned char* dst = dstBase + y * bd.Stride;
-    const unsigned char* src = rgba + (size_t)y * width * 4;
-    for (int x = 0; x < width; ++x) {
-      dst[x * 4 + 0] = src[x * 4 + 2];
-      dst[x * 4 + 1] = src[x * 4 + 1];
-      dst[x * 4 + 2] = src[x * 4 + 0];
-      dst[x * 4 + 3] = src[x * 4 + 3];
-    }
-  }
+  if (bmp.LockBits(&rc, Gdiplus::ImageLockModeWrite, PixelFormat32bppARGB, &bd) != Gdiplus::Ok) return false;
+  copySwapRgbaBgra(rgba, width * 4, (uint8_t*)bd.Scan0, bd.Stride, width, height);
   bmp.UnlockBits(&bd);
+  return true;
+}
+
+namespace winhx::internal {
+bool saveRgbaPngToStream(int width, int height, const unsigned char* rgba, IStream* stream) {
+  if (!stream) return false;
+  CLSID pngClsid{};
+  Gdiplus::Bitmap bmp(width, height, PixelFormat32bppARGB);
+  if (!preparePngBitmap(bmp, width, height, rgba, &pngClsid)) return false;
+  return bmp.Save(stream, &pngClsid, nullptr) == Gdiplus::Ok;
+}
+}
+
+int winhx_png_save(const char* pathUtf8, int width, int height, const unsigned char* rgba) {
+  CLSID pngClsid{};
+  Gdiplus::Bitmap bmp(width, height, PixelFormat32bppARGB);
+  if (!preparePngBitmap(bmp, width, height, rgba, &pngClsid)) return 0;
   return bmp.Save(toWide(pathUtf8).c_str(), &pngClsid, nullptr) == Gdiplus::Ok ? 1 : 0;
 }

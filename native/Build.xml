@@ -13,6 +13,7 @@
     <file name="${haxelib:winhx}/native/src/winhx_theme.cpp" />
     <file name="${haxelib:winhx}/native/src/winhx_controls.cpp" />
     <file name="${haxelib:winhx}/native/src/winhx_system.cpp" />
+    <file name="${haxelib:winhx}/native/src/winhx_media.cpp" />
   </files>
 
   <files id="winhx_rc">
@@ -27,8 +28,10 @@
     <lib name="gdiplus.lib" if="windows" />
     <lib name="ole32.lib" if="windows" />
     <lib name="shell32.lib" if="windows" />
+    <lib name="shcore.lib" if="windows" />
     <lib name="user32.lib" if="windows" />
     <lib name="gdi32.lib" if="windows" />
+    <lib name="advapi32.lib" if="windows" />
     <flag value="/MANIFEST:EMBED" if="windows" />
     <flag value="/MANIFESTINPUT:${haxelib:winhx}/native/winhx.manifest" if="windows" />
   </target>

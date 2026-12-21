@@ -63,10 +63,12 @@ extern DesktopWindowXamlSource g_xamlSource;
 extern FrameworkElement g_rootElem;
 extern int g_rootHandle;
 extern int g_backdropMode;
+extern int g_themeMode;
 extern int g_navHandle;
 extern bool g_extendTitleBar;
 extern bool g_navBackVisible;
 extern std::vector<int> g_accentButtons;
+extern std::vector<int> g_standardButtons;
 extern std::unordered_map<int, IInspectable> g_objects;
 extern std::unordered_set<int> g_customFontIds;
 extern std::string g_defaultFontFamily;
@@ -84,9 +86,28 @@ struct AccentPalette {
   bool systemDark;
 };
 
+struct ButtonBrushSet {
+  unsigned int bg;
+  unsigned int bgOver;
+  unsigned int bgPressed;
+  unsigned int bgDisabled;
+  unsigned int border;
+  unsigned int borderOver;
+  unsigned int borderPressed;
+  unsigned int borderDisabled;
+  unsigned int fg;
+  unsigned int fgOver;
+  unsigned int fgPressed;
+  unsigned int fgDisabled;
+};
+
 int detectWindowsBuild();
 AccentPalette queryUserAccentPalette();
+void applyButtonStateBrushes(Button const& btn, ButtonBrushSet const& s);
+void applyStandardButtonBrushes(Button const& btn, bool dark);
+void applyButtonBrushes(Button const& btn, unsigned int bg, unsigned int over, unsigned int pressed, unsigned int fg);
 void applyAccentButtonBrushes(Button const& btn, AccentPalette const& pal);
+void setResBrush(ResourceDictionary const& res, const wchar_t* key, unsigned int argb);
 void refreshThemePalette();
 std::wstring toWide(const char* utf8);
 std::string toUtf8(const std::wstring& wide);
@@ -114,19 +135,29 @@ Brush makeAcrylicBrush(unsigned int tintArgb, double tintOpacity, bool hostBackd
 void emitEvent(int id, int type, const std::string& payload = "");
 void applyWindowBackdrop(HWND hwnd, int mode);
 void applyWin11ThemeResources(FrameworkElement const& fe);
-void guardDarkTheme(FrameworkElement const& fe);
+ElementTheme targetElementTheme();
+void applySystemTheme(FrameworkElement const& fe, bool trackChanges = false);
+void refreshTitleBarTheme();
 void fixNavTemplateParts(NavigationView const& nav);
 void updateNavTitleBarLayout();
 void refreshTitleBarDragBounds();
 void invalidateVisualHost();
+void clearXamlCache();
+void clearNavContentHosts();
+void eraseNavContentHost(int navId);
 FontIcon makeWinFontIcon(const char* glyphUtf8, double size);
 Imaging::WriteableBitmap loadEmbeddedPngImage(int resId);
 void applyWin11SliderTemplate(Slider const& sl);
 void applyWin11ProgressTemplate(ProgressBar const& pb);
 void applyWin11CheckBoxTemplate(CheckBox const& cb);
 void applyWin11TextBoxTemplate(TextBox const& tb);
+TextBox makeTextBoxControl(const char* textUtf8, const char* placeholderUtf8, bool multiline, bool readOnly, bool logStyle = false);
 void applyWin11ComboBoxStyle(ComboBox const& cb);
 std::string resolveFontFamily(const char* fontSpecUtf8);
 void applyDefaultFont(IInspectable const& obj);
+void ensureGdiplus();
+bool saveRgbaPngToStream(int width, int height, const unsigned char* rgba, IStream* stream);
+void flushMediaEvents();
+constexpr UINT WINHX_WM_MEDIA_FLUSH = WM_APP + 42;
 
 } // namespace winhx::internal

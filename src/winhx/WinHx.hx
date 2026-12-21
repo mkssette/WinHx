@@ -7,11 +7,28 @@ import cpp.RawPointer;
 import cpp.UInt8;
 import haxe.io.Bytes;
 import winhx.backend.WinHxNative;
+import winhx.controls.InfoBar;
 import winhx.core.RgbaImage;
 import winhx.core.Widget;
 import winhx.core.WinHxEvent;
 import winhx.core.WindowBackdrop;
 import winhx.core.WindowTitleBar;
+
+/** Button outcome returned by `WinHx.showDialog`. */
+enum DialogResult
+{
+  Close;
+  Primary;
+  Secondary;
+}
+
+/** App color theme mode. */
+enum WindowTheme
+{
+  System;
+  Light;
+  Dark;
+}
 
 /**
  * Main app controller for WinHx.
@@ -23,8 +40,16 @@ class WinHx
 
   /** Called whenever the user drops files onto the window, once per file path. */
   public static var onDropFile:Null<String->Void> = null;
+  @:allow(winhx)
+  static var onMediaEvent:Null<(WinHxEvent, String) -> Void> = null;
 
   static var windowId:Int = 0;
+
+  @:allow(winhx)
+  static function getNativeCallback():Callable<Int->Int->ConstCharStar->Void>
+  {
+    return Callable.fromStaticFunction(dispatchNative);
+  }
 
   static function dispatchNative(id:Int, eventType:Int, payload:ConstCharStar):Void
   {
@@ -35,6 +60,13 @@ class WinHx
       if (onDropFile != null) onDropFile(str);
       return;
     }
+    switch (ev)
+    {
+      case MediaButton | MediaSeek | MediaRate | MediaShuffle | MediaRepeat:
+        if (onMediaEvent != null) onMediaEvent(ev, str);
+        return;
+      default:
+    }
     var h = handlers.get(id);
     if (h != null) h(ev, str);
   }
@@ -43,6 +75,11 @@ class WinHx
   public static function registerHandler(id:Int, fn:(WinHxEvent, String) -> Void):Void
   {
     handlers.set(id, fn);
+  }
+
+  public static function unregisterHandler(id:Int):Void
+  {
+    handlers.remove(id);
   }
 
   /** Returns the current Windows build number (22000 or higher means Windows 11). */
@@ -78,13 +115,31 @@ class WinHx
     return WinHxNative.isSystemDark() != 0;
   }
 
+  /** Sets the app theme (`System`, `Light`, or `Dark`) and updates active native controls. */
+  public static function setTheme(theme:WindowTheme):Void
+  {
+    var m:Int = switch (theme) { case System: 0; case Light: 1; case Dark: 2; };
+    WinHxNative.setTheme(m);
+  }
+
+  /** Returns the active theme mode set via `setTheme()`. */
+  public static function getTheme():WindowTheme
+  {
+    return switch (WinHxNative.getTheme())
+    {
+      case 1: Light;
+      case 2: Dark;
+      default: System;
+    };
+  }
+
   /**
    * Starts up WinHx and opens the main window.
    * Call this first before creating any buttons, panels, or other controls.
    */
   public static function initWindow(title:String, width:Int = 1280, height:Int = 760, ?darkMica:Bool, resizable:Bool = true, maximizable:Bool = true, titleBar:WindowTitleBar = Classic):Int
   {
-    WinHxNative.init(Callable.fromStaticFunction(dispatchNative));
+    WinHxNative.init(getNativeCallback());
     var dark:Bool = darkMica ?? isSystemDark();
     windowId = WinHxNative.createWindow(title, width, height, dark ? 1 : 0);
     if (!resizable) WinHxNative.setWindowResizable(0);
@@ -197,6 +252,37 @@ class WinHx
   public static function alert(title:String, msg:String):Void
   {
     WinHxNative.alert(title, msg);
+  }
+
+  /**
+   * Shows a modal `ContentDialog`.
+   * @param logStyle Renders `message` inside a read-only scrollable monospace box when `content` is `null`.
+   */
+  public static function showDialog(title:String, message:String = "", ?primaryText:String = "OK", ?secondaryText:String, ?closeText:String, ?content:Widget, ?onResult:DialogResult->Void, logStyle:Bool = false):Void
+  {
+    var cid:Int = content != null ? content.handle : 0;
+    var id:Int = WinHxNative.showDialog(title, message, cid, primaryText ?? "", secondaryText ?? "", closeText ?? "", logStyle ? 1 : 0);
+    if (id <= 0 || onResult == null) return;
+    registerHandler(id, (ev, payload) ->
+    {
+      if (ev != DialogResult) return;
+      unregisterHandler(id);
+      var res:DialogResult = switch (payload)
+      {
+        case "1": Primary;
+        case "2": Secondary;
+        default: Close;
+      };
+      onResult(res);
+    });
+  }
+
+  /** Creates and displays a floating bottom `InfoBar` popup. */
+  public static function notify(severity:InfoSeverity = Info, title:String = "", message:String = "", ?actionLabel:String, ?onAction:Void->Void):InfoBar
+  {
+    var bar = new InfoBar(severity, title, message);
+    if (actionLabel != null && actionLabel != "") bar.setAction(actionLabel, onAction);
+    return bar.show();
   }
 
   /** Copies text straight into the Windows clipboard. */

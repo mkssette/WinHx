@@ -9,10 +9,12 @@ DesktopWindowXamlSource g_xamlSource{ nullptr };
 FrameworkElement g_rootElem{ nullptr };
 int g_rootHandle = 0;
 int g_backdropMode = 1;
+int g_themeMode = 0;
 int g_navHandle = 0;
 bool g_extendTitleBar = false;
 bool g_navBackVisible = false;
 std::vector<int> g_accentButtons;
+std::vector<int> g_standardButtons;
 std::unordered_map<int, IInspectable> g_objects;
 std::unordered_set<int> g_customFontIds;
 std::string g_defaultFontFamily;
@@ -36,6 +38,7 @@ static std::wstring g_windowTitle;
 static UIElement g_userRoot{ nullptr };
 static Grid g_titleHost{ nullptr };
 static Grid g_titleBar{ nullptr };
+static StackPanel g_overlayHost{ nullptr };
 static Button g_maxBtn{ nullptr };
 static FontIcon g_maxGlyph{ nullptr };
 
@@ -77,7 +80,12 @@ std::string toUtf8(const std::wstring& wide) {
 }
 
 std::string hstrToUtf8(const hstring& s) {
-  return toUtf8(std::wstring(s.c_str()));
+  if (s.empty()) return "";
+  int len = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return "";
+  std::string out(len, '\0');
+  WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), &out[0], len, nullptr, nullptr);
+  return out;
 }
 
 int storeObj(const IInspectable& obj) {
@@ -108,23 +116,10 @@ void emitEvent(int id, int type, const std::string& payload) {
 }
 
 static void getFrameMetrics(HWND hwnd, int& cx, int& cy) {
-  UINT dpi = 96;
-  typedef UINT (WINAPI *GetDpiForWinFn)(HWND);
-  if (HMODULE u32 = GetModuleHandleW(L"user32.dll")) {
-    if (auto fn = reinterpret_cast<GetDpiForWinFn>(GetProcAddress(u32, "GetDpiForWindow"))) {
-      dpi = fn(hwnd);
-    }
-  }
-  typedef int (WINAPI *GetSmDpiFn)(int, UINT);
-  if (HMODULE u32 = GetModuleHandleW(L"user32.dll")) {
-    if (auto fn = reinterpret_cast<GetSmDpiFn>(GetProcAddress(u32, "GetSystemMetricsForDpi"))) {
-      cx = fn(SM_CXSIZEFRAME, dpi) + fn(SM_CXPADDEDBORDER, dpi);
-      cy = fn(SM_CYSIZEFRAME, dpi) + fn(SM_CXPADDEDBORDER, dpi);
-      return;
-    }
-  }
-  cx = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
-  cy = GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+  UINT dpi = GetDpiForWindow(hwnd);
+  if (dpi == 0) dpi = 96;
+  cx = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+  cy = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
 }
 
 static void syncXamlHostPos(HWND hwnd) {
@@ -158,33 +153,54 @@ static void updateMaxButtonState() {
 }
 
 static void styleCaptionButton(Button const& btn, bool isClose) {
+  bool dark = queryUserAccentPalette().systemDark;
+  unsigned int fg = dark ? 0xE8FFFFFF : 0xE4000000;
+  unsigned int fgOver = isClose ? 0xFFFFFFFF : (dark ? 0xFFFFFFFF : 0xFF000000);
+  unsigned int fgDis = dark ? 0x66FFFFFF : 0x5C000000;
+  unsigned int over = isClose ? 0xFFC42B1C : (dark ? 0x18FFFFFF : 0x0F000000);
+  unsigned int pressed = isClose ? 0xFFE04A3B : (dark ? 0x0EFFFFFF : 0x0A000000);
+
   btn.Width(46.0);
   btn.Height(36.0);
   btn.Padding(Thickness{ 0, 0, 0, 0 });
   btn.BorderThickness(Thickness{ 0, 0, 0, 0 });
-  btn.Background(makeBrush(0x00000000));
-  btn.Foreground(makeBrush(0xE8FFFFFF));
   btn.HorizontalContentAlignment(HorizontalAlignment::Center);
   btn.VerticalContentAlignment(VerticalAlignment::Center);
   safeCornerRadius(btn, 0);
+  applyButtonStateBrushes(btn, {
+    0x00000000, over, pressed, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    fg, fgOver, fgOver, fgDis
+  });
+}
+
+void refreshTitleBarTheme() {
+  if (!g_titleBar) return;
   try {
-    auto res = btn.Resources();
-    auto clear = makeBrush(0x00000000);
-    auto over = makeBrush(isClose ? 0xFFC42B1C : 0x18FFFFFF);
-    auto pressed = makeBrush(isClose ? 0xFFE04A3B : 0x0EFFFFFF);
-    auto fg = makeBrush(0xFFFFFFFF);
-    res.Insert(box_value(L"ButtonBackground"), clear);
-    res.Insert(box_value(L"ButtonBackgroundPointerOver"), over);
-    res.Insert(box_value(L"ButtonBackgroundPressed"), pressed);
-    res.Insert(box_value(L"ButtonBackgroundDisabled"), clear);
-    res.Insert(box_value(L"ButtonBorderBrush"), clear);
-    res.Insert(box_value(L"ButtonBorderBrushPointerOver"), clear);
-    res.Insert(box_value(L"ButtonBorderBrushPressed"), clear);
-    res.Insert(box_value(L"ButtonBorderBrushDisabled"), clear);
-    res.Insert(box_value(L"ButtonForeground"), makeBrush(0xE8FFFFFF));
-    res.Insert(box_value(L"ButtonForegroundPointerOver"), fg);
-    res.Insert(box_value(L"ButtonForegroundPressed"), fg);
-    res.Insert(box_value(L"ButtonForegroundDisabled"), makeBrush(0x66FFFFFF));
+    bool dark = queryUserAccentPalette().systemDark;
+    ElementTheme t = targetElementTheme();
+    if (g_titleHost) g_titleHost.RequestedTheme(t);
+    g_titleBar.RequestedTheme(t);
+    if (auto drag = g_titleBar.Children().GetAt(0).try_as<Border>()) {
+      if (auto row = drag.Child().try_as<StackPanel>()) {
+        uint32_t count = row.Children().Size();
+        if (count > 0) {
+          if (auto tb = row.Children().GetAt(count - 1).try_as<TextBlock>()) {
+            tb.Foreground(makeBrush(dark ? 0xD8FFFFFF : 0xD8000000));
+          }
+        }
+      }
+    }
+    if (g_titleBar.Children().Size() > 1) {
+      if (auto capRow = g_titleBar.Children().GetAt(1).try_as<StackPanel>()) {
+        uint32_t n = capRow.Children().Size();
+        for (uint32_t i = 0; i < n; ++i) {
+          if (auto btn = capRow.Children().GetAt(i).try_as<Button>()) {
+            styleCaptionButton(btn, i + 1 == n);
+          }
+        }
+      }
+    }
   } catch (...) {}
 }
 
@@ -210,7 +226,7 @@ void refreshTitleBarDragBounds() {
 static void buildTitleBarOverlay() {
   if (!g_titleBar) {
     g_titleBar = Grid();
-    g_titleBar.RequestedTheme(ElementTheme::Dark);
+    g_titleBar.RequestedTheme(targetElementTheme());
     g_titleBar.Height(38.0);
     g_titleBar.VerticalAlignment(VerticalAlignment::Top);
 
@@ -243,28 +259,25 @@ static void buildTitleBarOverlay() {
     }
 
     TextBlock titleTb;
-    titleTb.RequestedTheme(ElementTheme::Dark);
-    titleTb.FontSize(12.5);
-    titleTb.Foreground(makeBrush(0xD8FFFFFF));
+    titleTb.RequestedTheme(targetElementTheme());
+    titleTb.FontSize(12.0);
+    applyDefaultFont(titleTb);
+    titleTb.Foreground(makeBrush(queryUserAccentPalette().systemDark ? 0xD8FFFFFF : 0xD8000000));
     titleTb.VerticalAlignment(VerticalAlignment::Center);
     titleTb.Text(hstring(g_windowTitle));
     titleRow.Children().Append(titleTb);
     dragStrip.Child(titleRow);
 
     dragStrip.PointerPressed([](IInspectable const& sender, PointerRoutedEventArgs const& args) {
-      if (!g_mainHwnd) return;
-      if (args.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) {
-        g_draggingWindow = true;
-        g_dragStartedMove = false;
-        GetCursorPos(&g_dragStartCursor);
-        RECT wr{};
-        GetWindowRect(g_mainHwnd, &wr);
-        g_dragStartWinPos = { wr.left, wr.top };
-        if (auto elem = sender.try_as<UIElement>()) {
-          elem.CapturePointer(args.Pointer());
-        }
-        args.Handled(true);
-      }
+      if (!g_mainHwnd || !args.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) return;
+      g_draggingWindow = true;
+      g_dragStartedMove = false;
+      GetCursorPos(&g_dragStartCursor);
+      RECT wr{};
+      GetWindowRect(g_mainHwnd, &wr);
+      g_dragStartWinPos = { wr.left, wr.top };
+      if (auto elem = sender.try_as<UIElement>()) elem.CapturePointer(args.Pointer());
+      args.Handled(true);
     });
     dragStrip.PointerMoved([](IInspectable const&, PointerRoutedEventArgs const& args) {
       if (!g_draggingWindow || !g_mainHwnd) return;
@@ -363,38 +376,47 @@ static void buildTitleBarOverlay() {
   updateMaxButtonState();
 }
 
+static void ensureOverlayHost() {
+  if (g_overlayHost) return;
+  g_overlayHost = StackPanel();
+  g_overlayHost.Orientation(Orientation::Vertical);
+  g_overlayHost.Spacing(8.0);
+  g_overlayHost.VerticalAlignment(VerticalAlignment::Bottom);
+  g_overlayHost.HorizontalAlignment(HorizontalAlignment::Stretch);
+  g_overlayHost.MaxWidth(760.0);
+  g_overlayHost.Margin(Thickness{ 24.0, 0.0, 24.0, 20.0 });
+  try {
+    TransitionCollection tc;
+    EntranceThemeTransition ett;
+    ett.FromHorizontalOffset(0.0);
+    ett.FromVerticalOffset(24.0);
+    tc.Append(ett);
+    g_overlayHost.ChildrenTransitions(tc);
+  } catch (...) {}
+}
+
 static void applyRootLayout() {
   if (!g_xamlSource || !g_userRoot) return;
   try {
-    if (g_titleHost) {
-      g_titleHost.Children().Clear();
+    if (!g_titleHost) g_titleHost = Grid();
+    g_titleHost.Children().Clear();
+    ensureOverlayHost();
+    if (auto fe = g_userRoot.try_as<FrameworkElement>()) {
+      Thickness m = fe.Margin();
+      m.Top = g_extendTitleBar ? (g_navHandle > 0 ? 0.0 : 38.0) : 0.0;
+      fe.Margin(m);
+      applySystemTheme(fe);
     }
+    g_titleHost.Children().Append(g_userRoot);
+    g_titleHost.Children().Append(g_overlayHost);
     if (g_extendTitleBar) {
-      if (!g_titleHost) g_titleHost = Grid();
       buildTitleBarOverlay();
-      if (auto fe = g_userRoot.try_as<FrameworkElement>()) {
-        Thickness m = fe.Margin();
-        m.Top = g_navHandle > 0 ? 0.0 : 38.0;
-        fe.Margin(m);
-        guardDarkTheme(fe);
-      }
-      g_titleHost.Children().Append(g_userRoot);
       g_titleHost.Children().Append(g_titleBar);
-      g_rootElem = g_titleHost;
-      guardDarkTheme(g_titleHost);
-      applyWin11ThemeResources(g_titleHost);
-      g_xamlSource.Content(g_titleHost);
-    } else {
-      if (auto fe = g_userRoot.try_as<FrameworkElement>()) {
-        Thickness m = fe.Margin();
-        m.Top = 0.0;
-        fe.Margin(m);
-        g_rootElem = fe;
-        guardDarkTheme(fe);
-        applyWin11ThemeResources(fe);
-      }
-      g_xamlSource.Content(g_userRoot);
     }
+    g_rootElem = g_titleHost;
+    applySystemTheme(g_titleHost, true);
+    applyWin11ThemeResources(g_titleHost);
+    g_xamlSource.Content(g_titleHost);
     updateNavTitleBarLayout();
     syncXamlHostPos(g_mainHwnd);
     invalidateVisualHost();
@@ -403,7 +425,7 @@ static void applyRootLayout() {
 
 void invalidateVisualHost() {
   if (g_rootElem) {
-    guardDarkTheme(g_rootElem);
+    applySystemTheme(g_rootElem);
     applyWin11ThemeResources(g_rootElem);
     g_rootElem.InvalidateMeasure();
     g_rootElem.InvalidateArrange();
@@ -539,11 +561,49 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
       refreshThemePalette();
       break;
 
+    case WINHX_WM_MEDIA_FLUSH:
+      flushMediaEvents();
+      return 0;
+
     case WM_DESTROY:
+      g_objects.clear();
+      g_customFontIds.clear();
+      g_accentButtons.clear();
+      g_standardButtons.clear();
+      clearNavContentHosts();
+      clearXamlCache();
+      g_userRoot = nullptr;
+      g_rootElem = nullptr;
+      g_titleHost = nullptr;
+      g_titleBar = nullptr;
+      if (g_overlayHost) {
+        try { g_overlayHost.Children().Clear(); } catch (...) {}
+        g_overlayHost = nullptr;
+      }
+      g_maxBtn = nullptr;
+      g_maxGlyph = nullptr;
+      if (g_xamlSource) {
+        try { g_xamlSource.Close(); } catch (...) {}
+        g_xamlSource = nullptr;
+      }
+      if (g_xamlManager) {
+        try { g_xamlManager.Close(); } catch (...) {}
+        g_xamlManager = nullptr;
+      }
+      if (g_gdiplusToken != 0) {
+        Gdiplus::GdiplusShutdown(g_gdiplusToken);
+        g_gdiplusToken = 0;
+      }
       PostQuitMessage(0);
       return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+void ensureGdiplus() {
+  if (g_gdiplusToken != 0) return;
+  Gdiplus::GdiplusStartupInput gdiInput;
+  Gdiplus::GdiplusStartup(&g_gdiplusToken, &gdiInput, nullptr);
 }
 
 } // namespace winhx::internal
@@ -556,18 +616,15 @@ void winhx_init(WinHxEventCallback cb) {
   g_initialized = true;
 
   int build = detectWindowsBuild();
-  typedef BOOL (WINAPI *SetDpiCtxFn)(DPI_AWARENESS_CONTEXT);
-  HMODULE user32 = GetModuleHandleW(L"user32.dll");
-  if (user32) {
-    auto fn = reinterpret_cast<SetDpiCtxFn>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
-    if (fn) fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  if (build >= 22000 && g_defaultFontFamily.empty()) {
+    g_defaultFontFamily = "Segoe UI Variable Text";
   }
 
   try {
     init_apartment(apartment_type::single_threaded);
   } catch (...) {}
-  Gdiplus::GdiplusStartupInput gdiInput;
-  Gdiplus::GdiplusStartup(&g_gdiplusToken, &gdiInput, nullptr);
+  ensureGdiplus();
 
   if (build < 18362) {
     MessageBoxW(nullptr, L"This application requires Windows 10 (1903 / build 18362) or Windows 11.", L"Unsupported Windows Version", MB_OK | MB_ICONERROR);
@@ -575,8 +632,11 @@ void winhx_init(WinHxEventCallback cb) {
   }
   try {
     g_xamlManager = WindowsXamlManager::InitializeForCurrentThread();
+    applyWin11ThemeResources(nullptr);
     if (auto app = Application::Current()) {
-      try { app.RequestedTheme(ApplicationTheme::Dark); } catch (...) {}
+      try {
+        app.RequestedTheme(queryUserAccentPalette().systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
+      } catch (...) {}
     }
   } catch (winrt::hresult_error const& e) {
     wchar_t buf[512];
@@ -591,14 +651,19 @@ int winhx_get_windows_build() {
   return detectWindowsBuild();
 }
 
+struct __declspec(uuid("06636c29-5a17-458d-8ea2-2422d997a922")) IXamlSourceTransparency : IUnknown {
+  virtual HRESULT STDMETHODCALLTYPE get_IsBackgroundTransparent(BOOL* isBackgroundTransparent) = 0;
+  virtual HRESULT STDMETHODCALLTYPE put_IsBackgroundTransparent(BOOL isBackgroundTransparent) = 0;
+};
+
 int winhx_create_window(const char* titleUtf8, int width, int height, int darkMica) {
   int build = detectWindowsBuild();
   bool isWin11 = build >= 22000;
   HINSTANCE hInst = GetModuleHandleW(nullptr);
   const wchar_t* clsName = L"WinHxHostWindowClass";
 
-  HICON hBigIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
-  HICON hSmIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+  HICON hBigIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR | LR_SHARED));
+  HICON hSmIcon = reinterpret_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED));
 
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
@@ -607,7 +672,7 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
   wc.hIcon = hBigIcon;
   wc.hIconSm = hSmIcon;
   wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-  wc.hbrBackground = isWin11 ? nullptr : CreateSolidBrush(RGB(24, 24, 29));
+  wc.hbrBackground = nullptr;
   wc.lpszClassName = clsName;
   RegisterClassExW(&wc);
 
@@ -630,6 +695,9 @@ int winhx_create_window(const char* titleUtf8, int width, int height, int darkMi
 
   try {
     g_xamlSource = DesktopWindowXamlSource();
+    if (auto xst = g_xamlSource.try_as<IXamlSourceTransparency>()) {
+      xst->put_IsBackgroundTransparent(TRUE);
+    }
     auto interop = g_xamlSource.as<IDesktopWindowXamlSourceNative>();
     interop->AttachToWindow(g_mainHwnd);
     interop->get_WindowHandle(&g_xamlHwnd);
@@ -704,18 +772,23 @@ void winhx_set_extend_title_bar(int extend) {
   applyRootLayout();
 }
 
+static void dispatchXamlMessage(IDesktopWindowXamlSourceNative2* interop2, MSG& msg) {
+  BOOL processed = FALSE;
+  if (interop2) interop2->PreTranslateMessage(&msg, &processed);
+  if (!processed) {
+    TranslateMessage(&msg);
+    DispatchMessageW(&msg);
+  }
+}
+
 int winhx_pump_events() {
   MSG msg{};
   auto interop2 = g_xamlSource ? g_xamlSource.try_as<IDesktopWindowXamlSourceNative2>() : nullptr;
   while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
     if (msg.message == WM_QUIT) return 0;
-    BOOL processed = FALSE;
-    if (interop2) interop2->PreTranslateMessage(&msg, &processed);
-    if (!processed) {
-      TranslateMessage(&msg);
-      DispatchMessageW(&msg);
-    }
+    dispatchXamlMessage(interop2.get(), msg);
   }
+  flushMediaEvents();
   return 1;
 }
 
@@ -723,12 +796,8 @@ void winhx_run_loop() {
   MSG msg{};
   auto interop2 = g_xamlSource ? g_xamlSource.try_as<IDesktopWindowXamlSourceNative2>() : nullptr;
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-    BOOL processed = FALSE;
-    if (interop2) interop2->PreTranslateMessage(&msg, &processed);
-    if (!processed) {
-      TranslateMessage(&msg);
-      DispatchMessageW(&msg);
-    }
+    dispatchXamlMessage(interop2.get(), msg);
+    flushMediaEvents();
   }
 }
 
@@ -836,17 +905,42 @@ const char* winhx_load_font(const char* fontPathUtf8) {
   return g_tempStr.c_str();
 }
 
-int winhx_load_xaml(const char* xamlUtf8) {
+void winhx_overlay_add(int id) {
+  auto elem = getObj<UIElement>(id);
+  if (!elem) return;
   try {
-    auto obj = XamlReader::Load(toHstr(xamlUtf8));
-    return storeObj(obj);
-  } catch (...) {
-    return 0;
-  }
+    ensureOverlayHost();
+    uint32_t idx = 0;
+    if (!g_overlayHost.Children().IndexOf(elem, idx)) {
+      g_overlayHost.Children().Append(elem);
+    }
+  } catch (...) {}
 }
 
-int winhx_find_name(int rootId, const char* nameUtf8) {
-  auto fe = getObj<FrameworkElement>(rootId);
-  if (!fe) return 0;
-  return storeObj(fe.FindName(toHstr(nameUtf8)));
+void winhx_overlay_remove(int id) {
+  if (!g_overlayHost) return;
+  auto elem = getObj<UIElement>(id);
+  if (!elem) return;
+  try {
+    uint32_t idx = 0;
+    if (g_overlayHost.Children().IndexOf(elem, idx)) {
+      g_overlayHost.Children().RemoveAt(idx);
+    }
+  } catch (...) {}
+}
+
+void winhx_dispose(int id) {
+  if (id <= 0) return;
+  winhx_overlay_remove(id);
+  g_objects.erase(id);
+  g_customFontIds.erase(id);
+  for (size_t i = 0; i < g_accentButtons.size();) {
+    if (g_accentButtons[i] == id) {
+      g_accentButtons[i] = g_accentButtons.back();
+      g_accentButtons.pop_back();
+    } else {
+      ++i;
+    }
+  }
+  eraseNavContentHost(id);
 }

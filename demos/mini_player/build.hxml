@@ -1,0 +1,10 @@
+-cp src
+-lib winhx
+-lib lime
+-lib hxdr_libs
+-main Main
+-cpp export
+-D no_console
+-D HXCPP_M64
+-D HXCPP_CHECK_POINTER
+-D HXCPP_STACK_LINE

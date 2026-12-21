@@ -22,6 +22,12 @@ extern class WinHxNative
   @:native("winhx_is_system_dark")
   static function isSystemDark():Int;
 
+  @:native("winhx_set_theme")
+  static function setTheme(mode:Int):Void;
+
+  @:native("winhx_get_theme")
+  static function getTheme():Int;
+
   @:native("winhx_create_window")
   static function createWindow(title:ConstCharStar, width:Int, height:Int, darkMica:Int):Int;
 
@@ -58,11 +64,8 @@ extern class WinHxNative
   @:native("winhx_set_default_font")
   static function setDefaultFont(familyOrPath:ConstCharStar, size:Float):Void;
 
-  @:native("winhx_load_xaml")
-  static function loadXaml(xaml:ConstCharStar):Int;
-
-  @:native("winhx_find_name")
-  static function findName(rootId:Int, name:ConstCharStar):Int;
+  @:native("winhx_dispose")
+  static function dispose(id:Int):Void;
 
   @:native("winhx_create_nav_view")
   static function createNavView():Int;
@@ -75,9 +78,6 @@ extern class WinHxNative
 
   @:native("winhx_nav_add_item")
   static function navAddItem(navId:Int, itemId:Int):Void;
-
-  @:native("winhx_nav_set_content")
-  static function navSetContent(navId:Int, contentId:Int):Void;
 
   @:native("winhx_nav_set_content_transition")
   static function navSetContentTransition(navId:Int, contentId:Int, transitionType:Int):Void;
@@ -259,6 +259,15 @@ extern class WinHxNative
   @:native("winhx_alert")
   static function alert(title:ConstCharStar, msg:ConstCharStar):Void;
 
+  @:native("winhx_show_dialog")
+  static function showDialog(title:ConstCharStar, message:ConstCharStar, contentId:Int, primary:ConstCharStar, secondary:ConstCharStar, close:ConstCharStar, logStyle:Int):Int;
+
+  @:native("winhx_overlay_add")
+  static function overlayAdd(id:Int):Void;
+
+  @:native("winhx_overlay_remove")
+  static function overlayRemove(id:Int):Void;
+
   @:native("winhx_clipboard_set")
   static function clipboardSet(text:ConstCharStar):Void;
 
@@ -270,4 +279,58 @@ extern class WinHxNative
 
   @:native("winhx_png_save")
   static function pngSave(path:ConstCharStar, width:Int, height:Int, rgba:RawPointer<UInt8>):Int;
+
+  @:native("winhx_media_init")
+  static function mediaInit(cb:Callable<Int->Int->ConstCharStar->Void>, appTitle:ConstCharStar):Int;
+
+  @:native("winhx_media_poll")
+  static function mediaPoll():Void;
+
+  @:native("winhx_media_set_enabled")
+  static function mediaSetEnabled(enabled:Int):Void;
+
+  @:native("winhx_media_set_status")
+  static function mediaSetStatus(status:Int):Void;
+
+  @:native("winhx_media_set_buttons")
+  static function mediaSetButtons(play:Int, pause:Int, stop:Int, next:Int, previous:Int, fastForward:Int, rewind:Int, record:Int, channelUp:Int, channelDown:Int):Void;
+
+  @:native("winhx_media_set_playback_type")
+  static function mediaSetPlaybackType(type:Int):Void;
+
+  @:native("winhx_media_set_music")
+  static function mediaSetMusic(title:ConstCharStar, artist:ConstCharStar, albumTitle:ConstCharStar, albumArtist:ConstCharStar, trackNumber:Int, albumTrackCount:Int, genresCsv:ConstCharStar):Void;
+
+  @:native("winhx_media_set_video")
+  static function mediaSetVideo(title:ConstCharStar, subtitle:ConstCharStar, genresCsv:ConstCharStar):Void;
+
+  @:native("winhx_media_set_thumbnail_file")
+  static function mediaSetThumbnailFile(path:ConstCharStar):Void;
+
+  @:native("winhx_media_set_thumbnail_bytes")
+  static function mediaSetThumbnailBytes(data:RawPointer<UInt8>, size:Int):Void;
+
+  @:native("winhx_media_set_thumbnail_rgba")
+  static function mediaSetThumbnailRgba(width:Int, height:Int, rgba:RawPointer<UInt8>):Void;
+
+  @:native("winhx_media_clear_thumbnail")
+  static function mediaClearThumbnail():Void;
+
+  @:native("winhx_media_update_display")
+  static function mediaUpdateDisplay():Void;
+
+  @:native("winhx_media_clear_display")
+  static function mediaClearDisplay():Void;
+
+  @:native("winhx_media_set_timeline")
+  static function mediaSetTimeline(positionMs:Float, durationMs:Float, startMs:Float, minSeekMs:Float, maxSeekMs:Float):Void;
+
+  @:native("winhx_media_set_shuffle")
+  static function mediaSetShuffle(enabled:Int):Void;
+
+  @:native("winhx_media_set_repeat_mode")
+  static function mediaSetRepeatMode(mode:Int):Void;
+
+  @:native("winhx_media_set_playback_rate")
+  static function mediaSetPlaybackRate(rate:Float):Void;
 }

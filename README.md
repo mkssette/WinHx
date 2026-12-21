@@ -84,12 +84,12 @@ class Main
 
 Colors use `0xAARRGGBB` ints (`0xFFFFFFFF`, `0x80181820`, etc.).
 
-## Demo
+## Demos
 
-Check `demo/` for an app with controls, subpages, color picker, dialogs, background images, canvas, grid, icons and window flags:
+Check `demos/demo/` for an app with controls, subpages, color picker, dialogs, background images, canvas, grid, icons and window flags, and `demos/mini_player/` for an audio player with Windows media controls:
 
 ```sh
-cd demo
+cd demos/demo
 haxe build.hxml
 .\export\Main.exe
 ```

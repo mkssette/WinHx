@@ -32,7 +32,9 @@
             <ObjectAnimationUsingKeyFrames Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Background">
               <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlBorderBrushFocused}"/>
             </ObjectAnimationUsingKeyFrames>
-            <DoubleAnimation Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Height" To="2" Duration="0" EnableDependentAnimation="True"/>
+            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Height">
+              <DiscreteObjectKeyFrame KeyTime="0" Value="2"/>
+            </ObjectAnimationUsingKeyFrames>
             <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
               <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlPlaceholderForegroundFocused}"/>
             </ObjectAnimationUsingKeyFrames>
@@ -54,6 +56,9 @@
             </ObjectAnimationUsingKeyFrames>
             <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PlaceholderTextContentPresenter" Storyboard.TargetProperty="Foreground">
               <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TextControlPlaceholderForegroundDisabled}"/>
+            </ObjectAnimationUsingKeyFrames>
+            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="AccentLine" Storyboard.TargetProperty="Opacity">
+              <DiscreteObjectKeyFrame KeyTime="0" Value="0"/>
             </ObjectAnimationUsingKeyFrames>
           </Storyboard>
         </VisualState>
@@ -98,6 +103,13 @@
                   Margin="{TemplateBinding BorderThickness}"
                   Padding="{TemplateBinding Padding}"
                   Foreground="{TemplateBinding Foreground}"
+                  HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+                  HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                  VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
+                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                  IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+                  IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
+                  IsDeferredScrollingEnabled="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
                   IsTabStop="False"
                   AutomationProperties.AccessibilityView="Raw"
                   ZoomMode="Disabled"/>
