@@ -8,24 +8,31 @@ class Main
 {
   public static function main():Void
   {
-    WinHx.initWindow("My WinHx App", 960, 620, true, true, true, Modern);
-    WinHx.setWindowLimits(640, 420, 0, 0);
+    WinHx.initWindow("My WinHx App", 560, 360, null, true, true, Modern);
+    WinHx.setWindowLimits(420, 280, 0, 0);
 
-    var root = new StackPanel(true, 12.0);
-    root.setMarginAll(24);
+    var dark = WinHx.isSystemDark();
+
+    var root = new Grid();
+
+    var panel = new StackPanel(true, 14.0);
+    panel.setAlignment(Center, Center);
 
     var title = new TextBlock("My WinHx App");
-    title.setFont("Segoe UI", 26, true);
+    title.setFont("", 24, true);
 
     var status = new TextBlock("Ready.");
-    status.setForeground(0xFFB8B8C4);
+    status.setForeground(dark ? 0xFFB8B8C4 : 0x9E000000);
 
+    var clicks = 0;
     var btn = new Button("Click me", () ->
     {
-      status.text = "Hello from WinHx!";
-    }, Accent);
+      clicks++;
+      status.text = 'Clicked $clicks time' + (clicks == 1 ? "." : "s.");
+    }, Accent, WinSymbol.PlaySolid);
 
-    root.add(title).add(btn).add(status);
+    panel.add(title).add(status).add(btn);
+    root.add(panel);
 
     WinHx.setRoot(root);
     WinHx.run();

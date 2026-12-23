@@ -8,7 +8,7 @@ class Main
 {
   public static function main():Void
   {
-    WinHx.initWindow("My WinHx App", 1040, 680, true, true, true, Modern);
+    WinHx.initWindow("My WinHx App", 1040, 680, null, true, true, Modern);
     WinHx.setWindowLimits(720, 480, 0, 0);
 
     var nav = new NavView();
@@ -18,13 +18,20 @@ class Main
     var homePage = new StackPanel(true, 12.0);
     homePage.setMargin(24, 8, 24, 24);
     var status = new TextBlock("Ready.");
-    status.setForeground(0xFFB8B8C4);
-    homePage.add(new Button("Say Hello", () -> status.text = "Hello from WinHx!", Accent));
+    status.setForeground(WinHx.isSystemDark() ? 0xFFB8B8C4 : 0x9E000000);
+    homePage.add(new Button("Say Hello", () ->
+    {
+      status.text = "Hello from WinHx!";
+      WinHx.notify(Success, "My WinHx App", "Hello from WinHx!");
+    }, Accent, WinSymbol.PlaySolid));
     homePage.add(status);
 
     var settingsPage = new StackPanel(true, 12.0);
     settingsPage.setMargin(24, 8, 24, 24);
-    settingsPage.add(new TextBlock("Settings page content."));
+    settingsPage.add(new ComboBox(["Theme: System", "Theme: Light", "Theme: Dark"], 0, (idx, _) ->
+    {
+      WinHx.setTheme(switch (idx) { case 1: Light; case 2: Dark; default: System; });
+    }));
 
     nav.onSelectionChanged = (tag:String) ->
     {

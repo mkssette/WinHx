@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1 (2026-12-23)
+
+- Updated `--simple` and `--nav` starter templates for WinHx 1.1.
+- Fixed `--simple` template root layout (`Grid` + centered `StackPanel`) so the window backdrop renders uniformly without borders
+
+## 1.1.0 (2026-12-21)
+
+- Added `WindowTheme` (`System`, `Light`, `Dark`) via `WinHx.setTheme()` / `WinHx.getTheme()` with live Fluent 2 Light and Dark palettes
+- Added `InfoBar` (`InfoSeverity`: `Info`, `Success`, `Warning`, `Error`) with bottom-of-window floating popups (`bar.show()`, `WinHx.notify()`)
+- Added `WinHx.showDialog()` (`ContentDialog` + `DialogResult`) with WinUI 3 button styling and optional `logStyle` scrollable monospace view
+- Standardized `Button` geometry (`MinHeight` 32px), added optional `?icon:WinSymbol` constructor parameter and `setPadding()`, and unified button state brushes
+- Fixed Windows accent propagation across `ProgressBar`, `Slider`, `CheckBox`, `ToggleSwitch`, and `ComboBox` dropdowns, with `AccentPalette` registry fallback
+- Fixed `TextBox` selection/memory issues and window dragging hit-testing
+
 ## 1.0.1 (2026-12-08)
 
 - Added `MediaControls` (`winhx.media.MediaControls`) for Windows System Media Transport Controls (SMTC): playback status, media buttons, music/video metadata, album art thumbnails (file, `Bytes`, `RgbaImage`), timeline seeking, shuffle, repeat, and playback rate
